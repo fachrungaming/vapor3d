@@ -1,0 +1,6 @@
+{
+  "name": "Vafor3d",
+  "description": "Perencana formasi 2D/3D, lapangan latihan Paskibra, mezanin observasi pelatih, proyektor hologram, pemeriksaan tabrakan, Dot Book PDF, dan simulator koreografi Vafor offline-first.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

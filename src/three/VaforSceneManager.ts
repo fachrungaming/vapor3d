@@ -24,6 +24,7 @@ import {
   createFieldCanvasTexture,
   createLabelSpriteTexture,
   createOakWoodTexture,
+  createRoofBrandTexture,
   createStandingSeamRoofTexture,
   createTimberSoffitTexture,
   createWallConcreteTexture,
@@ -801,6 +802,36 @@ export class VaforSceneManager {
     };
     addRoofSkylight(-13.1, 0.6, 1.5, 2.8);
     addRoofSkylight(13.1, 0.6, 1.5, 2.8);
+
+    // Rooftop @fachrunhdyt lettering placed along the south-west standing-seam deck (matching reference marking)
+    const roofBrandW = 9.0;
+    const roofBrandD = 2.25;
+    const roofBrandTex = createRoofBrandTexture('@fachrunhdyt');
+    const roofBrandMat = new THREE.MeshStandardMaterial({
+      map: roofBrandTex,
+      transparent: true,
+      alphaTest: 0.04,
+      roughness: 0.36,
+      metalness: 0.12,
+      emissive: 0x0b3cd6,
+      emissiveMap: roofBrandTex,
+      emissiveIntensity: 0.28,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+    const roofBrandMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(roofBrandW, roofBrandD),
+      roofBrandMat
+    );
+    roofBrandMesh.rotation.x = -Math.PI / 2;
+    roofBrandMesh.position.set(
+      -wingOuterX + 0.4 + roofBrandW / 2,
+      HALL_H + roofThick / 2 + 0.028,
+      southOuterZ - 0.35 - roofBrandD / 2
+    );
+    roofBrandMesh.renderOrder = 2;
+    roofGroup.add(roofBrandMesh);
 
     // Metallic fascia & warm crimson accent lining along the inner U void edge
     const fasciaH = 0.44;

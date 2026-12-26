@@ -1166,3 +1166,57 @@ export function createTufRearVentTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * High-contrast transparent royal-blue architectural rooftop lettering (@fachrunhdyt).
+ */
+export function createRoofBrandTexture(text = '@fachrunhdyt'): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  // Dynamic font size so the handle fills the roof band sharply without clipping
+  let fontSize = 136;
+  const maxW = c.width - 64;
+  do {
+    ctx.font = `900 ${fontSize}px "Plus Jakarta Sans", "Barlow Condensed", system-ui, sans-serif`;
+    if (ctx.measureText(text).width <= maxW) break;
+    fontSize -= 4;
+  } while (fontSize > 48);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const cx = c.width / 2;
+  const cy = c.height / 2 + 4;
+
+  // Grounded architectural drop shadow onto the charcoal standing-seam metal
+  ctx.save();
+  ctx.shadowColor = 'rgba(7, 12, 28, 0.72)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 6;
+  ctx.fillStyle = '#0f3ee8';
+  ctx.fillText(text, cx, cy);
+  ctx.restore();
+
+  // Thin bright edge backing to separate crisp strokes from dark roof seams
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(224, 242, 254, 0.52)';
+  ctx.strokeText(text, cx, cy);
+
+  // Primary vivid royal-blue fill matching the user's reference marking
+  const grad = ctx.createLinearGradient(0, cy - fontSize * 0.45, 0, cy + fontSize * 0.45);
+  grad.addColorStop(0, '#2563ff');
+  grad.addColorStop(0.55, '#0f4aff');
+  grad.addColorStop(1, '#0832c4');
+  ctx.fillStyle = grad;
+  ctx.fillText(text, cx, cy);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}

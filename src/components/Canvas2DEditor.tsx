@@ -16,6 +16,7 @@ import {
   Link2,
   Maximize2,
   Minus,
+  PauseCircle,
   Plus,
   RotateCw,
   Settings,
@@ -25,6 +26,7 @@ import {
 import {
   auditSetTransition,
   convertDeltaToStepAction,
+  evaluateMemberPoseAtProgress,
   evaluatePathPoint,
   formatStepAction,
   normalizeDeg,
@@ -756,36 +758,36 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             {/* Relative Step Translations */}
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: stepCount })}
+              onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: stepCount, counts: Math.max(1, Math.round(stepCount)) })}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
-              title={`Langkah ke depan (${stepCount} langkah sesuai arah hadap)`}
+              title={`Langkah ke depan (${stepCount} langkah = ${Math.max(1, Math.round(stepCount))} hitungan)`}
             >
               <ArrowUp className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Depan</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: stepCount })}
+              onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: stepCount, counts: Math.max(1, Math.round(stepCount)) })}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
-              title={`Langkah ke belakang (${stepCount} langkah)`}
+              title={`Langkah ke belakang (${stepCount} langkah = ${Math.max(1, Math.round(stepCount))} hitungan)`}
             >
               <ArrowDown className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Blk</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: stepCount })}
+              onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: stepCount, counts: Math.max(1, Math.round(stepCount)) })}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
-              title={`Langkah ke kiri (${stepCount} langkah)`}
+              title={`Langkah ke kiri (${stepCount} langkah = ${Math.max(1, Math.round(stepCount))} hitungan)`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Kiri</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: stepCount })}
+              onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: stepCount, counts: Math.max(1, Math.round(stepCount)) })}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
-              title={`Langkah ke kanan (${stepCount} langkah)`}
+              title={`Langkah ke kanan (${stepCount} langkah = ${Math.max(1, Math.round(stepCount))} hitungan)`}
             >
               <ArrowRight className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Kanan</span>
@@ -793,48 +795,48 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
 
             <span className="w-px h-4 bg-white/12 mx-0.5" />
 
-            {/* Rotations */}
+            {/* Rotations (1x hadap = 1 hitungan) */}
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'FACE_LEFT' })}
+              onClick={() => applyStepCommand({ type: 'FACE_LEFT', counts: 1 })}
               className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-neutral-900 hover:bg-neutral-700 border border-white/10 text-neutral-100 cursor-pointer"
-              title="Hadap kiri (-90°)"
+              title="Hadap kiri (-90° = 1 hitungan)"
             >
               <CornerUpLeft className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">H.Kiri</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'FACE_RIGHT' })}
+              onClick={() => applyStepCommand({ type: 'FACE_RIGHT', counts: 1 })}
               className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-neutral-900 hover:bg-neutral-700 border border-white/10 text-neutral-100 cursor-pointer"
-              title="Hadap kanan (+90°)"
+              title="Hadap kanan (+90° = 1 hitungan)"
             >
               <CornerUpRight className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">H.Kanan</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'FACE_SERONG_KIRI' })}
+              onClick={() => applyStepCommand({ type: 'FACE_SERONG_KIRI', counts: 1 })}
               className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-neutral-900 hover:bg-neutral-700 border border-white/10 text-neutral-100 cursor-pointer"
-              title="Hadap serong kiri (-45°)"
+              title="Hadap serong kiri (-45° = 1 hitungan)"
             >
               <ArrowUpLeft className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">S.Kiri</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'FACE_SERONG_KANAN' })}
+              onClick={() => applyStepCommand({ type: 'FACE_SERONG_KANAN', counts: 1 })}
               className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-md bg-neutral-900 hover:bg-neutral-700 border border-white/10 text-neutral-100 cursor-pointer"
-              title="Hadap serong kanan (+45°)"
+              title="Hadap serong kanan (+45° = 1 hitungan)"
             >
               <ArrowUpRight className="w-3.5 h-3.5" />
               <span className="hidden xl:inline">S.Kanan</span>
             </button>
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'BALIK_KANAN' })}
+              onClick={() => applyStepCommand({ type: 'BALIK_KANAN', counts: 1 })}
               className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-neutral-900 hover:bg-neutral-700 border border-white/10 text-neutral-100 cursor-pointer"
-              title="Balik kanan (+180°)"
+              title="Balik kanan (+180° = 1 hitungan)"
             >
               <RotateCw className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Balik</span>
@@ -842,19 +844,32 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
 
             <span className="w-px h-4 bg-white/12 mx-0.5" />
 
-            {/* Jalan di Tempat */}
+            {/* Jalan di Tempat & Diam (gunakan jumlah langkah sebagai hitungan) */}
             <button
               type="button"
-              onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: currSet.counts })}
+              onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: Math.max(1, Math.round(stepCount)) })}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border cursor-pointer font-semibold ${
                 firstSelectedPose?.isInPlaceMarch
                   ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49]'
                   : 'bg-neutral-900 hover:bg-[#38BDF8]/20 border-[#38BDF8]/45 text-[#38BDF8]'
               }`}
-              title={`Jalan di tempat (${currSet.counts} hitungan, tidak mengubah koordinat)`}
+              title={`Jalan di tempat (${Math.max(1, Math.round(stepCount))} hitungan, tidak mengubah koordinat)`}
             >
               <Footprints className="w-3.5 h-3.5" />
               JDT
+            </button>
+            <button
+              type="button"
+              onClick={() => applyStepCommand({ type: 'HOLD', counts: Math.max(1, Math.round(stepCount)) })}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border cursor-pointer font-semibold ${
+                firstSelectedPose?.actions?.some((a) => a.type === 'HOLD')
+                  ? 'bg-amber-400 border-amber-400 text-amber-950'
+                  : 'bg-neutral-900 hover:bg-amber-400/20 border-amber-400/45 text-amber-300'
+              }`}
+              title={`Diam menunggu (${Math.max(1, Math.round(stepCount))} hitungan, tahan posisi agar tidak tabrakan)`}
+            >
+              <PauseCircle className="w-3.5 h-3.5" />
+              Diam
             </button>
           </div>
         )}
@@ -1116,9 +1131,13 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
               const target = currSet.poses[m.id];
               const origin = prevSet?.poses[m.id] ?? target;
               if (!target || !origin) return null;
-              const pose = isPlaying || (transitionProgress > 0 && transitionProgress < 1 && !draggingId)
-                ? evaluatePathPoint(origin, target, transitionProgress)
-                : target;
+              const isAnimating = Boolean(
+                prevSet && (isPlaying || (transitionProgress > 0 && transitionProgress < 1 && !draggingId))
+              );
+              const beatPose = isAnimating
+                ? evaluateMemberPoseAtProgress(origin, target, transitionProgress, currSet.counts, field.gridStep)
+                : null;
+              const pose = beatPose ?? target;
               const px = pose.x;
               const py = -pose.y;
               const fill = resolveMarkerColor(m, markerStyle.colorScheme);
@@ -1135,16 +1154,19 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                   ? String(idx + 1)
                   : (m.label || m.code).slice(0, 4);
 
-              const isJdt = Boolean(
+              const hasJdtAction = Boolean(
                 target.isInPlaceMarch || target.actions?.some((a) => a.type === 'IN_PLACE_MARCH')
               );
+              const hasHoldAction = Boolean(target.actions?.some((a) => a.type === 'HOLD'));
+              const isJdtActive = beatPose ? beatPose.activeAction === 'IN_PLACE_MARCH' : hasJdtAction;
+              const isBeatHold = beatPose ? beatPose.isHolding : false;
               const beatWave =
-                isPlaying && isJdt
+                isPlaying && isJdtActive && !isBeatHold
                   ? Math.abs(Math.sin(transitionProgress * Math.max(1, currSet.counts) * Math.PI))
                   : 0;
               const jdtOffsetY = beatWave * 0.22;
               const markerPy = py - jdtOffsetY;
-              const displayDeg = normalizeDeg(target.facing);
+              const displayDeg = normalizeDeg(beatPose ? beatPose.facing : target.facing);
               const headingRad = (displayDeg * Math.PI) / 180;
               const tipDist = baseR * 1.66;
               const sideDist = baseR * 1.18;
@@ -1188,8 +1210,8 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                   ) : (
                     /* Soft Translucent Rose/Color Outer Glow */
                     renderMarkerShape(shape, px, markerPy, baseR * (1.34 + beatWave * 0.24), {
-                      fill,
-                      opacity: isHolding ? 0.52 : isJdt && isPlaying ? 0.48 : 0.28,
+                      fill: isBeatHold ? '#F59E0B' : fill,
+                      opacity: isHolding ? 0.52 : isJdtActive && isPlaying ? 0.48 : isBeatHold && isPlaying ? 0.42 : 0.28,
                     })
                   )}
 
@@ -1226,8 +1248,15 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                     </text>
                   )}
 
-                  {/* JDT (Jalan di Tempat) Badge (AC-09) */}
-                  {isJdt && (
+                  {/* JDT (Jalan di Tempat) / Diam Badge */}
+                  {(isBeatHold && isPlaying) || (!isPlaying && !hasJdtAction && hasHoldAction) ? (
+                    <g className="pointer-events-none" transform={`translate(${px}, ${markerPy + baseR + 0.36})`}>
+                      <rect x={-0.52} y={-0.19} width={1.04} height={0.34} rx={0.12} fill="#181818" stroke="#F59E0B" strokeWidth={0.045} />
+                      <text x={0} y={0.06} textAnchor="middle" fill="#FCD34D" fontSize={0.2} fontWeight={800}>
+                        DIAM
+                      </text>
+                    </g>
+                  ) : (isJdtActive || (!isPlaying && hasJdtAction)) && (
                     <g className="pointer-events-none" transform={`translate(${px}, ${markerPy + baseR + 0.36})`}>
                       <rect x={-0.46} y={-0.19} width={0.92} height={0.34} rx={0.12} fill="#181818" stroke="#38BDF8" strokeWidth={0.045} />
                       <text x={0} y={0.06} textAnchor="middle" fill="#38BDF8" fontSize={0.21} fontWeight={800}>

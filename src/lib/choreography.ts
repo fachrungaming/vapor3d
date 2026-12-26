@@ -11,6 +11,7 @@ import type {
   PresetFormationType,
   SetAudit,
   StepAction,
+  StepActionType,
   StepIssue,
 } from './types';
 
@@ -179,6 +180,37 @@ export function headingVectors(facingDeg: number): { forward: Point2D; right: Po
   };
 }
 
+/**
+ * Returns the exact number of hitungan (beats/movements) consumed by a single StepAction.
+ * Rule: 1x jalan di tempat = 1 hitungan, 1x hadap = 1 hitungan, 1x diam = 1 hitungan, 1x langkah = 1 hitungan.
+ */
+export function getActionCounts(action: StepAction): number {
+  if (action.counts !== undefined && Number.isFinite(action.counts)) {
+    return Math.max(1, Math.round(action.counts));
+  }
+  switch (action.type) {
+    case 'MOVE_FORWARD':
+    case 'MOVE_BACKWARD':
+    case 'MOVE_LEFT':
+    case 'MOVE_RIGHT':
+      return Math.max(1, Math.round(action.steps ?? 1));
+    case 'FACE_LEFT':
+    case 'FACE_RIGHT':
+    case 'FACE_SERONG_KIRI':
+    case 'FACE_SERONG_KANAN':
+    case 'BALIK_KANAN':
+      return 1;
+    case 'IN_PLACE_MARCH':
+    case 'HOLD':
+      return 1;
+  }
+}
+
+export function sumActionCounts(actions?: StepAction[]): number {
+  if (!actions || actions.length === 0) return 0;
+  return actions.reduce((acc, a) => acc + getActionCounts(a), 0);
+}
+
 export function applyHeadingAction(
   pose: PersonnelPose,
   action: StepAction,
@@ -195,6 +227,11 @@ export function applyHeadingAction(
   let nextY = pose.y;
   let nextFacing = currFacing;
   let isInPlaceMarch = Boolean(pose.isInPlaceMarch);
+
+  const normalizedAction: StepAction = {
+    ...action,
+    counts: getActionCounts(action),
+  };
 
   switch (action.type) {
     case 'MOVE_FORWARD':
@@ -235,15 +272,15 @@ export function applyHeadingAction(
     case 'IN_PLACE_MARCH':
       isInPlaceMarch = true;
       break;
+    case 'HOLD':
+      isInPlaceMarch = false;
+      break;
   }
 
   const rx = Number(nextX.toFixed(2));
   const ry = Number(nextY.toFixed(2));
   const prevActions = pose.actions ?? [];
-  const nextActions =
-    action.type === 'IN_PLACE_MARCH'
-      ? [...prevActions.filter((a) => a.type !== 'IN_PLACE_MARCH'), action]
-      : [...prevActions, action];
+  const nextActions = [...prevActions, normalizedAction];
 
   return {
     ...pose,
@@ -256,29 +293,188 @@ export function applyHeadingAction(
   };
 }
 
+/**
+ * Re-simulates a participant's final pose starting from a clean base pose and ordered action list.
+ */
+export function recomputePoseFromActions(
+  basePose: PersonnelPose,
+  actions: StepAction[],
+  stepLength: number,
+  fieldHalfH: number
+): PersonnelPose {
+  let curr: PersonnelPose = {
+    ...basePose,
+    actions: [],
+    isInPlaceMarch: false,
+  };
+  for (const act of actions) {
+    curr = applyHeadingAction(curr, act, stepLength, fieldHalfH);
+  }
+  return curr;
+}
+
+export interface EvaluatedBeatPose extends Point2D {
+  facing: number;
+  activeAction: StepActionType | null;
+  activeActionIndex: number;
+  isMarching: boolean;
+  isHolding: boolean;
+  currentBeat: number;
+}
+
+/**
+ * Evaluates a participant's exact position, facing, and movement state at progress t (0..1)
+ * honoring ordered action durations (HOLD/Diam, JDT, Hadap, Maju/Mundur/Kiri/Kanan).
+ * Falls back cleanly to bezier/linear path if no action timeline is defined.
+ */
+export function evaluateMemberPoseAtProgress(
+  from: PersonnelPose,
+  to: PersonnelPose,
+  t: number,
+  setCounts: number,
+  stepLength = 0.6
+): EvaluatedBeatPose {
+  const tc = clamp(t, 0, 1);
+  const safeSetCounts = Math.max(1, setCounts);
+  const currentBeat = tc * safeSetCounts;
+  const actions = to.actions;
+
+  if (!actions || actions.length === 0) {
+    const pt = evaluatePathPoint(from, to, tc);
+    const hasMotion = Math.hypot(to.x - from.x, to.y - from.y) > 0.02;
+    const isJdt = Boolean(to.isInPlaceMarch);
+    return {
+      x: pt.x,
+      y: pt.y,
+      facing: lerpAngle(from.facing, to.facing, tc),
+      activeAction: isJdt ? 'IN_PLACE_MARCH' : null,
+      activeActionIndex: -1,
+      isMarching: isJdt || hasMotion,
+      isHolding: !isJdt && !hasMotion,
+      currentBeat,
+    };
+  }
+
+  // Step sequentially through each action segment using its exact beat cost
+  const totalActionCounts = sumActionCounts(actions);
+  const safeStep = Math.max(0.1, stepLength);
+  // Check whether actions explain the full transition from `from` -> `to`
+  const simEnd = recomputePoseFromActions(from, actions, safeStep, 999);
+  const matchesEnd = Math.hypot(simEnd.x - to.x, simEnd.y - to.y) < 0.25;
+
+  if (!matchesEnd) {
+    // Fallback if user manually dragged marker after applying action chips:
+    // preserve HOLD/JDT timing on start/end while still reaching final dragged `to`
+    const pt = evaluatePathPoint(from, to, tc);
+    return {
+      x: pt.x,
+      y: pt.y,
+      facing: lerpAngle(from.facing, to.facing, tc),
+      activeAction: to.isInPlaceMarch ? 'IN_PLACE_MARCH' : null,
+      activeActionIndex: -1,
+      isMarching: Boolean(to.isInPlaceMarch) || Math.hypot(to.x - from.x, to.y - from.y) > 0.02,
+      isHolding: false,
+      currentBeat,
+    };
+  }
+
+  let cursorBeat = 0;
+  let curX = from.x;
+  let curY = from.y;
+  let curFacing = normalizeDeg(from.facing);
+  const timelineSpan = Math.max(safeSetCounts, totalActionCounts);
+  const beatPos = tc * timelineSpan;
+
+  for (let i = 0; i < actions.length; i++) {
+    const act = actions[i];
+    const dur = getActionCounts(act);
+    const segStart = cursorBeat;
+    const segEnd = cursorBeat + dur;
+    const nextPose = applyHeadingAction(
+      { x: curX, y: curY, facing: curFacing, actions: [] },
+      act,
+      safeStep,
+      999
+    );
+
+    if (beatPos <= segEnd || i === actions.length - 1) {
+      const localT = clamp((beatPos - segStart) / Math.max(0.0001, dur), 0, 1);
+      // If finished all actions before end of step counts, hold final pose
+      if (beatPos > segEnd) {
+        return {
+          x: nextPose.x,
+          y: nextPose.y,
+          facing: nextPose.facing,
+          activeAction: 'HOLD',
+          activeActionIndex: -1,
+          isMarching: false,
+          isHolding: true,
+          currentBeat,
+        };
+      }
+      const isMove =
+        act.type === 'MOVE_FORWARD' ||
+        act.type === 'MOVE_BACKWARD' ||
+        act.type === 'MOVE_LEFT' ||
+        act.type === 'MOVE_RIGHT';
+      const isJdt = act.type === 'IN_PLACE_MARCH';
+      const isHold = act.type === 'HOLD';
+      return {
+        x: curX + (nextPose.x - curX) * localT,
+        y: curY + (nextPose.y - curY) * localT,
+        facing: lerpAngle(curFacing, nextPose.facing, localT),
+        activeAction: act.type,
+        activeActionIndex: i,
+        isMarching: isMove || isJdt,
+        isHolding: isHold,
+        currentBeat,
+      };
+    }
+
+    curX = nextPose.x;
+    curY = nextPose.y;
+    curFacing = nextPose.facing;
+    cursorBeat = segEnd;
+  }
+
+  return {
+    x: to.x,
+    y: to.y,
+    facing: normalizeDeg(to.facing),
+    activeAction: 'HOLD',
+    activeActionIndex: -1,
+    isMarching: false,
+    isHolding: true,
+    currentBeat,
+  };
+}
+
 export function formatStepAction(action: StepAction): string {
   const s = action.steps ?? 1;
+  const c = getActionCounts(action);
   switch (action.type) {
     case 'MOVE_FORWARD':
-      return `Maju ${s}`;
+      return `Maju ${s} (${c}h)`;
     case 'MOVE_BACKWARD':
-      return `Mundur ${s}`;
+      return `Mundur ${s} (${c}h)`;
     case 'MOVE_LEFT':
-      return `Kiri ${s}`;
+      return `Kiri ${s} (${c}h)`;
     case 'MOVE_RIGHT':
-      return `Kanan ${s}`;
+      return `Kanan ${s} (${c}h)`;
     case 'FACE_LEFT':
-      return 'H.Kiri';
+      return `H.Kiri (${c}h)`;
     case 'FACE_RIGHT':
-      return 'H.Kanan';
+      return `H.Kanan (${c}h)`;
     case 'FACE_SERONG_KIRI':
-      return 'S.Kiri';
+      return `S.Kiri (${c}h)`;
     case 'FACE_SERONG_KANAN':
-      return 'S.Kanan';
+      return `S.Kanan (${c}h)`;
     case 'BALIK_KANAN':
-      return 'Balik Kanan';
+      return `Balik (${c}h)`;
     case 'IN_PLACE_MARCH':
-      return `JDT (${action.counts ?? 4} hit)`;
+      return `JDT (${c}h)`;
+    case 'HOLD':
+      return `Diam (${c}h)`;
   }
 }
 
@@ -761,7 +957,7 @@ export function auditSetTransition(
     const pts: Point2D[] = members.map((m) => {
       const from = prevSet.poses[m.id] ?? currSet.poses[m.id] ?? { x: 0, y: 0, facing: 0 };
       const to = currSet.poses[m.id] ?? from;
-      return evaluatePathPoint(from, to, t);
+      return evaluateMemberPoseAtProgress(from, to, t, counts, field.gridStep);
     });
 
     for (let i = 0; i < members.length; i++) {
@@ -829,6 +1025,8 @@ export function buildMemberDotBook(
     }
 
     const isJdt = Boolean(pose.isInPlaceMarch || pose.actions?.some((a) => a.type === 'IN_PLACE_MARCH'));
+    const isHolding = Boolean(pose.actions?.some((a) => a.type === 'HOLD'));
+    const countsUsed = sumActionCounts(pose.actions);
     const actionsSummary = formatActionsSummary(pose.actions);
 
     return {
@@ -846,7 +1044,10 @@ export function buildMemberDotBook(
       isBackstage: Boolean(pose.isBackstage),
       note: pose.note ?? '',
       actionsSummary,
+      actions: pose.actions ?? [],
+      countsUsed,
       isInPlaceMarch: isJdt,
+      isHolding,
       warning,
     };
   });

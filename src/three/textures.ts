@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { auditSetTransition, evaluatePathPoint } from '../lib/choreography';
+import { auditSetTransition, evaluateMemberPoseAtProgress } from '../lib/choreography';
 import type { FieldConfig, FormationSet, LightingMode, Personnel, ProjectMeta } from '../lib/types';
 
 export function createFieldCanvasTexture(
@@ -480,7 +480,9 @@ export function drawVideotronWorkspace(
       const a = prevSet?.poses[m.id] ?? currSet.poses[m.id];
       const b = currSet.poses[m.id] ?? a;
       if (!a || !b) return;
-      const pt = prevSet ? evaluatePathPoint(a, b, progress) : b;
+      const pt = prevSet
+        ? evaluateMemberPoseAtProgress(a, b, progress, currSet.counts, field.gridStep)
+        : b;
       const mp = mapPt(pt.x, pt.y);
       ctx.fillStyle = m.color;
       ctx.beginPath();

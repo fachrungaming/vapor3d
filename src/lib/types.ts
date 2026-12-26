@@ -45,7 +45,8 @@ export type StepActionType =
   | 'FACE_SERONG_KIRI'
   | 'FACE_SERONG_KANAN'
   | 'BALIK_KANAN'
-  | 'IN_PLACE_MARCH';
+  | 'IN_PLACE_MARCH'
+  | 'HOLD';
 
 export interface StepAction {
   type: StepActionType;
@@ -190,7 +191,10 @@ export interface DotBookEntry {
   isBackstage: boolean;
   note: string;
   actionsSummary?: string;
+  actions?: StepAction[];
+  countsUsed?: number;
   isInPlaceMarch?: boolean;
+  isHolding?: boolean;
   warning?: string;
 }
 

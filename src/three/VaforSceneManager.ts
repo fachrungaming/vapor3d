@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { auditSetTransition, evaluatePathPoint, lerpAngle } from '../lib/choreography';
+import { auditSetTransition, evaluateMemberPoseAtProgress, evaluatePathPoint } from '../lib/choreography';
 import { metronome } from '../lib/metronome';
 import type {
   CameraPreset,
@@ -2936,23 +2936,30 @@ export class VaforSceneManager {
           const b = currSet.poses[m.id] ?? a;
           if (!a || !b) return;
           const draggedPos = this.isDraggingMember ? this.dragLastPositions[m.id] : undefined;
-          const pt = draggedPos ?? (prevSet ? evaluatePathPoint(a, b, p) : b);
-          const deg = prevSet ? lerpAngle(a.facing, b.facing, p) : b.facing;
+          const beatPose = prevSet
+            ? evaluateMemberPoseAtProgress(a, b, p, currSet.counts, state.field.gridStep)
+            : null;
+          const pt = draggedPos ?? beatPose ?? b;
+          const deg = beatPose ? beatPose.facing : b.facing;
 
-          const isJdt = Boolean(
-            b.isInPlaceMarch || b.actions?.some((act) => act.type === 'IN_PLACE_MARCH')
-          );
+          const isJdt = beatPose
+            ? beatPose.activeAction === 'IN_PLACE_MARCH'
+            : Boolean(b.isInPlaceMarch || b.actions?.some((act) => act.type === 'IN_PLACE_MARCH'));
+          const isHolding = beatPose ? beatPose.isHolding : false;
+          const isMoving = beatPose ? beatPose.isMarching : isJdt;
+
           const beatPhase = this.clockElapsed * (state.meta.bpm / 60) * Math.PI;
-          const jdtBob = state.isPlaying && isJdt ? Math.abs(Math.sin(beatPhase)) * 0.095 : 0;
-          const limbSwing = state.isPlaying
-            ? Math.sin(beatPhase) * (isJdt ? 0.82 : 0.55)
-            : 0;
+          const jdtBob = state.isPlaying && isJdt && !isHolding ? Math.abs(Math.sin(beatPhase)) * 0.095 : 0;
+          const limbSwing =
+            state.isPlaying && isMoving && !isHolding
+              ? Math.sin(beatPhase) * (isJdt ? 0.82 : 0.55)
+              : 0;
 
           rig.group.position.set(pt.x, (draggedPos ? 0.06 : 0) + jdtBob, -pt.y);
           // 0° faces +Y (Three.js -Z), clockwise rotation
           rig.group.rotation.y = Math.PI - (deg * Math.PI) / 180;
 
-          // Marching / Jalan di Tempat limb swing during playback
+          // Marching / Jalan di Tempat limb swing during playback (still during Diam/HOLD)
           rig.leftArm.rotation.x = limbSwing;
           rig.rightArm.rotation.x = -limbSwing;
           rig.leftLeg.rotation.x = -limbSwing * (isJdt ? 1.05 : 0.72);

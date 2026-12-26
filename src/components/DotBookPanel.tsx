@@ -1,34 +1,51 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
   Box,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   CornerUpLeft,
   CornerUpRight,
   Download,
   Footprints,
   LayoutGrid,
+  PauseCircle,
   Plus,
   Printer,
   Redo2,
   RotateCcw,
   RotateCw,
+  ShieldCheck,
   Trash2,
   Undo2,
   UserPlus,
   Users,
   User,
+  Wand2,
+  X,
 } from 'lucide-react';
 import {
+  auditSetTransition,
   buildMemberDotBook,
   computeSetHitRanges,
   formatFacing,
   formatStepAction,
+  getActionCounts,
+  sumActionCounts,
 } from '../lib/choreography';
+import {
+  DEFAULT_AUTO_OPTIONS,
+  type AutoChoreographyOptions,
+  type AutoChoreographyResult,
+  type AutoFillerMode,
+  type AutoStyleMode,
+} from '../lib/autoChoreographer';
 import { exportDotBookPDF } from '../lib/pdfExport';
 import type { FormationSet, StepAction } from '../lib/types';
 import { useCameraStore, useFieldStore, useFormationStore } from '../store/useVaforStore';
@@ -84,7 +101,9 @@ export const DotBookPanel: React.FC = () => {
   const setActiveSetIndex = useFormationStore((s) => s.setActiveSetIndex);
   const setHighlightMemberId = useFormationStore((s) => s.setHighlightMemberId);
   const applyStepCommand = useFormationStore((s) => s.applyStepCommand);
+  const replaceMemberActions = useFormationStore((s) => s.replaceMemberActions);
   const clearMemberActions = useFormationStore((s) => s.clearMemberActions);
+  const applyAutoChoreography = useFormationStore((s) => s.applyAutoChoreography);
   const updateSetMeta = useFormationStore((s) => s.updateSetMeta);
   const addSet = useFormationStore((s) => s.addSet);
   const deleteSet = useFormationStore((s) => s.deleteSet);
@@ -102,6 +121,10 @@ export const DotBookPanel: React.FC = () => {
   const [editorExpanded, setEditorExpanded] = useState(true);
   const [applyScope, setApplyScope] = useState<'single' | 'all'>('single');
   const [stepCount, setStepCount] = useState<number>(1);
+  const [stayCount, setStayCount] = useState<number>(1);
+  const [autoOpen, setAutoOpen] = useState(false);
+  const [autoOptions, setAutoOptions] = useState<AutoChoreographyOptions>(DEFAULT_AUTO_OPTIONS);
+  const [lastAutoResult, setLastAutoResult] = useState<AutoChoreographyResult | null>(null);
 
   const activeMember = members.find((m) => m.id === selectedMemberIds[0]) ?? members[0];
 
@@ -110,11 +133,45 @@ export const DotBookPanel: React.FC = () => {
     return buildMemberDotBook(activeMember.id, sets, field, meta.maxStepThreshold);
   }, [activeMember, sets, field, meta.maxStepThreshold]);
 
+  const stepCollisionCounts = useMemo(
+    () =>
+      sets.map((st, idx) => {
+        if (idx === 0) return 0;
+        return auditSetTransition(
+          sets[idx - 1],
+          st,
+          members,
+          field,
+          meta.minSpacingThreshold,
+          meta.maxStepThreshold
+        ).collisions.length;
+      }),
+    [sets, members, field, meta.minSpacingThreshold, meta.maxStepThreshold]
+  );
+
+  const totalCollisions = useMemo(
+    () => stepCollisionCounts.reduce((acc, n) => acc + n, 0),
+    [stepCollisionCounts]
+  );
+
   const hitRanges = useMemo(() => computeSetHitRanges(sets), [sets]);
   const totalCounts = useMemo(
     () => sets.reduce((acc, st) => acc + Math.max(1, st.counts), 0),
     [sets]
   );
+
+  const handleRunAuto = () => {
+    if (readOnlyViewer || sets.length < 2) return;
+    const effectiveOptions: AutoChoreographyOptions =
+      autoOptions.scope === 'active' && activeSetIndex === 0
+        ? { ...autoOptions, scope: 'all' }
+        : autoOptions;
+    const res = applyAutoChoreography(effectiveOptions);
+    if (res) {
+      setLastAutoResult(res);
+      setEditorExpanded(true);
+    }
+  };
 
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,9 +194,37 @@ export const DotBookPanel: React.FC = () => {
     clearMemberActions(setId, targetIds);
   };
 
+  const handleReplaceActions = (setIdx: number, setId: string, nextActions: StepAction[]) => {
+    if (readOnlyViewer || !activeMember) return;
+    setActiveSetIndex(setIdx);
+    const targetIds = applyScope === 'all' ? members.map((m) => m.id) : [activeMember.id];
+    replaceMemberActions(setId, targetIds, nextActions);
+  };
+
   const clampStepCount = (val: number) => {
     if (!Number.isFinite(val)) return 1;
-    return Math.max(0.5, Math.min(20, Math.round(val * 2) / 2));
+    return Math.max(1, Math.min(32, Math.round(val)));
+  };
+
+  const clampStayCount = (val: number) => {
+    if (!Number.isFinite(val)) return 1;
+    return Math.max(1, Math.min(64, Math.round(val)));
+  };
+
+  const getActionChipStyle = (type: StepAction['type']) => {
+    if (type === 'HOLD') return 'bg-violet-500/20 border-violet-400/50 text-violet-200';
+    if (type === 'IN_PLACE_MARCH') return 'bg-sky-500/20 border-sky-400/50 text-sky-200';
+    if (type.startsWith('FACE_') || type === 'BALIK_KANAN') {
+      return 'bg-amber-500/20 border-amber-400/50 text-amber-200';
+    }
+    return 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
+  };
+
+  const getActionBarColor = (type: StepAction['type']) => {
+    if (type === 'HOLD') return 'bg-violet-500/75';
+    if (type === 'IN_PLACE_MARCH') return 'bg-sky-400/80';
+    if (type.startsWith('FACE_') || type === 'BALIK_KANAN') return 'bg-amber-400/80';
+    return 'bg-emerald-400/80';
   };
 
   if (!activeMember) return null;
@@ -313,11 +398,308 @@ export const DotBookPanel: React.FC = () => {
             </div>
           </div>
 
+          {/* Automatic Movement Planner Card */}
+          {!readOnlyViewer && sets.length >= 2 && (
+            <section className="rounded-xl border border-sky-400/35 bg-gradient-to-br from-sky-500/[0.12] via-indigo-500/[0.08] to-violet-500/[0.12] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-sky-400 to-violet-500 flex items-center justify-center shrink-0 text-white shadow-sm">
+                    <Wand2 className="w-4.5 h-4.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-bold text-white">
+                        Pengaturan Gerakan Automatis
+                      </h2>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold ${
+                          totalCollisions === 0
+                            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                            : 'bg-amber-500/15 border-amber-400/45 text-amber-300'
+                        }`}
+                      >
+                        {totalCollisions === 0 ? (
+                          <>
+                            <ShieldCheck className="w-3 h-3" /> Semua Step aman
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle className="w-3 h-3" /> {totalCollisions} tabrakan terdeteksi
+                          </>
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      Mempelajari tiap Step dan menyusun urutan gerakan otomatis (belok kanan/kiri, haluan, hadap, jalur menghindar, serta diam/JDT) agar bebas tabrakan. Hasil tetap bebas diedit manual per peserta.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAutoOpen((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-white/15 bg-black/30 hover:bg-black/45 text-xs font-medium text-slate-100 cursor-pointer"
+                  >
+                    {autoOpen ? 'Sembunyikan Opsi' : 'Atur Opsi'}
+                    {autoOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRunAuto}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-gradient-to-r from-sky-500 to-violet-500 hover:from-sky-400 hover:to-violet-400 text-white text-xs font-semibold cursor-pointer shadow-sm"
+                  >
+                    <Wand2 className="w-3.5 h-3.5" />
+                    Atur Otomatis
+                  </button>
+                </div>
+              </div>
+
+              {autoOpen && (
+                <div className="pt-3 border-t border-white/10 grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+                  {/* Scope */}
+                  <div className="md:col-span-3 space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">
+                      Cakupan Step
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 bg-black/30 p-0.5 rounded-md border border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => setAutoOptions((o) => ({ ...o, scope: 'all' }))}
+                        className={`py-1.5 px-2 rounded text-[11px] font-semibold cursor-pointer ${
+                          autoOptions.scope === 'all'
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        Semua ({sets.length - 1})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAutoOptions((o) => ({ ...o, scope: 'active' }))}
+                        disabled={activeSetIndex === 0}
+                        className={`py-1.5 px-2 rounded text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                          autoOptions.scope === 'active'
+                            ? 'bg-sky-500 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                        title={activeSetIndex === 0 ? 'Pilih Step 2 atau seterusnya' : `Atur hanya Step ${activeSetIndex + 1}`}
+                      >
+                        Step {activeSetIndex + 1}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Style */}
+                  <div className="md:col-span-5 space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">
+                      Strategi Pergerakan
+                    </div>
+                    <div className="grid grid-cols-3 gap-1 bg-black/30 p-0.5 rounded-md border border-white/10">
+                      {(
+                        [
+                          { id: 'smart', label: 'Cerdas (Belok & Haluan)' },
+                          { id: 'stagger', label: 'Prioritas Tunda (Diam)' },
+                          { id: 'strict_pbb', label: 'PBB Ketat (Hadap+Maju)' },
+                        ] as { id: AutoStyleMode; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAutoOptions((o) => ({ ...o, style: opt.id }))}
+                          className={`py-1.5 px-2 rounded text-[10px] font-semibold cursor-pointer leading-tight ${
+                            autoOptions.style === opt.id
+                              ? 'bg-violet-500 text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Filler */}
+                  <div className="md:col-span-4 space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-300 font-semibold">
+                      Pengisi Tunggu &amp; Sisa Hitungan
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 bg-black/30 p-0.5 rounded-md border border-white/10">
+                      {(
+                        [
+                          { id: 'hold', label: 'Diam (HOLD)' },
+                          { id: 'jdt', label: 'Jalan di Tempat (JDT)' },
+                        ] as { id: AutoFillerMode; label: string }[]
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setAutoOptions((o) => ({ ...o, filler: opt.id }))}
+                          className={`py-1.5 px-2 rounded text-[11px] font-semibold cursor-pointer ${
+                            autoOptions.filler === opt.id
+                              ? 'bg-sky-500 text-slate-950'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Boolean options */}
+                  <div className="md:col-span-12 flex flex-wrap gap-x-5 gap-y-2 pt-1 text-[11px] text-slate-200">
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoOptions.autoAdjustCounts}
+                        onChange={(ev) =>
+                          setAutoOptions((o) => ({ ...o, autoAdjustCounts: ev.target.checked }))
+                        }
+                        className="accent-sky-400"
+                      />
+                      Sesuaikan jumlah hitungan otomatis bila kurang
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoOptions.alignFinalFacing}
+                        onChange={(ev) =>
+                          setAutoOptions((o) => ({ ...o, alignFinalFacing: ev.target.checked }))
+                        }
+                        className="accent-sky-400"
+                      />
+                      Samakan hadap akhir sesuai posisi tujuan
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoOptions.fillRemainingCounts}
+                        onChange={(ev) =>
+                          setAutoOptions((o) => ({ ...o, fillRemainingCounts: ev.target.checked }))
+                        }
+                        className="accent-sky-400"
+                      />
+                      Isi sisa hitungan agar 100% sinkron
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoOptions.autoUpdateLabels}
+                        onChange={(ev) =>
+                          setAutoOptions((o) => ({ ...o, autoUpdateLabels: ev.target.checked }))
+                        }
+                        className="accent-sky-400"
+                      />
+                      Isi jenis gerakan &amp; aba-aba otomatis (Haluan/Belok/dll.)
+                    </label>
+                  </div>
+                </div>
+              )}
+
+              {/* Result report strip after running auto choreography */}
+              {lastAutoResult && (
+                <div className="pt-3 border-t border-white/10 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-white">Hasil Otomatis:</span>
+                      <span
+                        className={`px-2 py-0.5 rounded border font-mono-tabular text-[11px] font-bold ${
+                          lastAutoResult.totalCollisionsAfter === 0
+                            ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                            : 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                        }`}
+                      >
+                        Tabrakan {lastAutoResult.totalCollisionsBefore} → {lastAutoResult.totalCollisionsAfter}
+                      </span>
+                      {lastAutoResult.totalManeuvers.haluan > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 text-[10px]">
+                          Haluan: {lastAutoResult.totalManeuvers.haluan}
+                        </span>
+                      )}
+                      {lastAutoResult.totalManeuvers.belok > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-[10px]">
+                          Belok: {lastAutoResult.totalManeuvers.belok}
+                        </span>
+                      )}
+                      {lastAutoResult.totalManeuvers.hadap > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px]">
+                          Hadap/Serong: {lastAutoResult.totalManeuvers.hadap}
+                        </span>
+                      )}
+                      {lastAutoResult.totalManeuvers.detour > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-400/35 text-indigo-200 text-[10px]">
+                          Hindar jalur: {lastAutoResult.totalManeuvers.detour}
+                        </span>
+                      )}
+                      {lastAutoResult.totalManeuvers.diam > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-violet-500/15 border border-violet-400/35 text-violet-200 text-[10px]">
+                          Diam tunda: {lastAutoResult.totalManeuvers.diam}
+                        </span>
+                      )}
+                      {lastAutoResult.totalManeuvers.jdt > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-400/35 text-sky-200 text-[10px]">
+                          JDT: {lastAutoResult.totalManeuvers.jdt}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          undo();
+                          setLastAutoResult(null);
+                        }}
+                        disabled={!canUndo}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-white/15 bg-black/35 hover:bg-white/10 text-[11px] text-slate-200 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Undo2 className="w-3 h-3" /> Batalkan
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setLastAutoResult(null)}
+                        className="p-1 rounded hover:bg-white/10 text-slate-400 hover:text-white cursor-pointer"
+                        title="Tutup ringkasan"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {lastAutoResult.stepSummaries.map((sum) => (
+                      <button
+                        key={sum.setId}
+                        type="button"
+                        onClick={() => {
+                          setActiveSetIndex(sum.setIndex);
+                          setEditorExpanded(true);
+                        }}
+                        className={`px-2 py-1 rounded border text-[10px] font-medium cursor-pointer transition-colors ${
+                          sum.collisionsAfter === 0
+                            ? 'bg-emerald-500/10 border-emerald-400/35 text-emerald-200 hover:bg-emerald-500/20'
+                            : 'bg-amber-500/15 border-amber-400/45 text-amber-200 hover:bg-amber-500/25'
+                        }`}
+                      >
+                        Step {sum.setIndex + 1}: {sum.patternLabel} ·{' '}
+                        {sum.countsBefore !== sum.countsAfter
+                          ? `${sum.countsBefore}→${sum.countsAfter}h · `
+                          : `${sum.countsAfter}h · `}
+                        {sum.collisionsAfter === 0 ? 'Aman ✓' : `${sum.collisionsAfter} tabrakan`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
           {/* Info hint bar */}
           {!readOnlyViewer && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
               <span>
-                Klik baris <strong className="text-slate-200">Step</strong> untuk mengedit jumlah langkah, arah hadap, balik kanan, serong, atau jalan di tempat (JDT). Perubahan otomatis sinkron dengan Kanvas 2D &amp; Ruang 3D.
+                Klik baris <strong className="text-slate-200">Step</strong> untuk mengedit atau menyempurnakan hasil otomatis (jumlah langkah, arah hadap, balik kanan, serong, JDT, atau Diam). Perubahan otomatis sinkron dengan Kanvas 2D &amp; Ruang 3D.
               </span>
               <button
                 type="button"
@@ -394,6 +776,15 @@ export const DotBookPanel: React.FC = () => {
                                 JDT
                               </span>
                             )}
+                            {stepCollisionCounts[i] > 0 && (
+                              <span
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-semibold"
+                                title={`${stepCollisionCounts[i]} pasangan berpotensi tabrakan`}
+                              >
+                                <AlertTriangle className="w-2.5 h-2.5" />
+                                {stepCollisionCounts[i]} tabrakan
+                              </span>
+                            )}
                           </div>
                           {subtitle && (
                             <div className="text-[11px] text-slate-300 mt-0.5">{subtitle}</div>
@@ -408,8 +799,31 @@ export const DotBookPanel: React.FC = () => {
                           )}
                         </td>
 
-                        <td className="py-3 px-3 text-right font-mono-tabular text-slate-200 align-top">
-                          {e.counts}
+                        <td className="py-3 px-3 text-right font-mono-tabular align-top whitespace-nowrap">
+                          {(() => {
+                            const used = e.countsUsed ?? sumActionCounts(e.actions);
+                            const isExact = used > 0 && used === e.counts;
+                            const isOver = used > e.counts;
+                            return (
+                              <div className="flex flex-col items-end">
+                                <span className="text-slate-100 font-semibold">{e.counts}</span>
+                                {used > 0 && (
+                                  <span
+                                    className={`text-[9px] px-1.5 py-0.5 rounded mt-0.5 border ${
+                                      isExact
+                                        ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-300'
+                                        : isOver
+                                        ? 'bg-amber-500/15 border-amber-400/40 text-amber-300'
+                                        : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                                    }`}
+                                    title={`${used} gerakan dari ${e.counts} hitungan`}
+                                  >
+                                    {used}/{e.counts} ger
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
 
                         <td className="py-3 px-3 text-right font-mono-tabular text-sky-300 align-top whitespace-nowrap">
@@ -418,7 +832,9 @@ export const DotBookPanel: React.FC = () => {
 
                         <td className="py-3 px-3 text-right font-mono-tabular align-top whitespace-nowrap">
                           {e.isInPlaceMarch ? (
-                            <span className="text-[#7DD3FC] font-semibold">JDT ({e.counts}h)</span>
+                            <span className="text-[#7DD3FC] font-semibold">JDT</span>
+                          ) : e.isHolding && e.distance === 0 ? (
+                            <span className="text-violet-300 font-semibold">Diam</span>
                           ) : e.setIndex === 1 ? (
                             <span className="text-slate-500">Awal</span>
                           ) : (
@@ -620,27 +1036,133 @@ export const DotBookPanel: React.FC = () => {
                                 )}
                               </div>
 
+                              {/* Row 1.5: Sync Hitungan <-> Gerakan Timeline Bar */}
+                              {(() => {
+                                const usedCounts = sumActionCounts(appliedActions);
+                                const remaining = st.counts - usedCounts;
+                                const barTotal = Math.max(st.counts, usedCounts, 1);
+                                const isExact = usedCounts === st.counts;
+                                const isOver = usedCounts > st.counts;
+                                return (
+                                  <div className="bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="text-[11px] font-semibold text-white">
+                                          Sinkronisasi Hitungan ↔ Gerakan
+                                        </span>
+                                        <span
+                                          className={`px-2 py-0.5 rounded font-mono-tabular text-[10px] font-bold border ${
+                                            isExact
+                                              ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-300'
+                                              : isOver
+                                              ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                                              : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                                          }`}
+                                        >
+                                          {usedCounts} / {st.counts} hitungan
+                                          {isExact
+                                            ? ' · Sinkron ✓'
+                                            : isOver
+                                            ? ` · Lebih ${usedCounts - st.counts}`
+                                            : ` · Sisa ${remaining}`}
+                                        </span>
+                                        <span className="text-[10px] text-slate-400 hidden sm:inline">
+                                          1 langkah = 1 hit · 1 hadap = 1 hit · 1 JDT = 1 hit · 1 diam = 1 hit
+                                        </span>
+                                      </div>
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        {remaining > 0 && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleCommand(i, { type: 'HOLD', counts: remaining })
+                                              }
+                                              className="px-2 py-1 rounded bg-violet-500/20 hover:bg-violet-500/35 border border-violet-400/45 text-violet-200 text-[10px] font-semibold cursor-pointer"
+                                            >
+                                              + Diam Sisa ({remaining})
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleCommand(i, {
+                                                  type: 'IN_PLACE_MARCH',
+                                                  counts: remaining,
+                                                })
+                                              }
+                                              className="px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/45 text-sky-200 text-[10px] font-semibold cursor-pointer"
+                                            >
+                                              + JDT Sisa ({remaining})
+                                            </button>
+                                          </>
+                                        )}
+                                        {isOver && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              updateSetMeta(st.id, { counts: Math.min(64, usedCounts) })
+                                            }
+                                            className="px-2 py-1 rounded bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/55 text-amber-200 text-[10px] font-semibold cursor-pointer"
+                                          >
+                                            Samakan Step → {usedCounts} hit
+                                          </button>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Visual proportional beat bar */}
+                                    <div className="h-5 w-full rounded bg-black/50 border border-white/10 overflow-hidden flex">
+                                      {appliedActions.map((act, idx) => {
+                                        const c = getActionCounts(act);
+                                        const pct = (c / barTotal) * 100;
+                                        return (
+                                          <div
+                                            key={`${act.type}-bar-${idx}`}
+                                            style={{ width: `${pct}%` }}
+                                            className={`h-full border-r border-black/40 flex items-center justify-center text-[9px] font-mono-tabular font-bold text-white truncate px-0.5 ${getActionBarColor(
+                                              act.type
+                                            )}`}
+                                            title={`${formatStepAction(act)}`}
+                                          >
+                                            {pct >= 9 ? c : ''}
+                                          </div>
+                                        );
+                                      })}
+                                      {remaining > 0 && (
+                                        <div
+                                          style={{ width: `${(remaining / barTotal) * 100}%` }}
+                                          className="h-full bg-white/[0.04] flex items-center justify-center text-[9px] font-mono-tabular text-slate-400"
+                                          title={`Sisa ${remaining} hitungan belum terisi`}
+                                        >
+                                          {(remaining / barTotal) * 100 >= 12 ? `Sisa ${remaining}` : ''}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
                               {/* Row 2: Heading-Relative Step Commands */}
                               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
                                 {/* Translation (Langkah) */}
-                                <div className="lg:col-span-5 bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2.5">
+                                <div className="lg:col-span-4 bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2.5">
                                   <div className="flex items-center justify-between gap-2">
                                     <span className="text-[11px] font-semibold text-white">
-                                      Pergerakan Langkah (Relatif Arah Hadap)
+                                      Langkah (1 lkh = 1 hit)
                                     </span>
                                     <div className="flex items-center gap-1">
                                       <button
                                         type="button"
-                                        onClick={() => setStepCount((n) => clampStepCount(n - 0.5))}
+                                        onClick={() => setStepCount((n) => clampStepCount(n - 1))}
                                         className="w-6 h-6 rounded bg-[#2A2A2A] hover:bg-[#383838] text-white text-xs font-bold cursor-pointer"
                                       >
                                         −
                                       </button>
                                       <input
                                         type="number"
-                                        min={0.5}
-                                        max={20}
-                                        step={0.5}
+                                        min={1}
+                                        max={32}
+                                        step={1}
                                         value={stepCount}
                                         onChange={(ev) =>
                                           setStepCount(clampStepCount(Number(ev.target.value)))
@@ -649,14 +1171,11 @@ export const DotBookPanel: React.FC = () => {
                                       />
                                       <button
                                         type="button"
-                                        onClick={() => setStepCount((n) => clampStepCount(n + 0.5))}
+                                        onClick={() => setStepCount((n) => clampStepCount(n + 1))}
                                         className="w-6 h-6 rounded bg-[#2A2A2A] hover:bg-[#383838] text-white text-xs font-bold cursor-pointer"
                                       >
                                         +
                                       </button>
-                                      <span className="text-[10px] text-slate-400 font-mono-tabular ml-1">
-                                        ({(stepCount * field.gridStep).toFixed(2)}m)
-                                      </span>
                                     </div>
                                   </div>
 
@@ -664,9 +1183,13 @@ export const DotBookPanel: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleCommand(i, { type: 'MOVE_FORWARD', steps: stepCount })
+                                        handleCommand(i, {
+                                          type: 'MOVE_FORWARD',
+                                          steps: stepCount,
+                                          counts: stepCount,
+                                        })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-emerald-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowUp className="w-3.5 h-3.5" />
                                       Depan
@@ -674,9 +1197,13 @@ export const DotBookPanel: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleCommand(i, { type: 'MOVE_BACKWARD', steps: stepCount })
+                                        handleCommand(i, {
+                                          type: 'MOVE_BACKWARD',
+                                          steps: stepCount,
+                                          counts: stepCount,
+                                        })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-emerald-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowDown className="w-3.5 h-3.5" />
                                       Belakang
@@ -684,9 +1211,13 @@ export const DotBookPanel: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleCommand(i, { type: 'MOVE_LEFT', steps: stepCount })
+                                        handleCommand(i, {
+                                          type: 'MOVE_LEFT',
+                                          steps: stepCount,
+                                          counts: stepCount,
+                                        })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-emerald-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowLeft className="w-3.5 h-3.5" />
                                       Kiri
@@ -694,63 +1225,74 @@ export const DotBookPanel: React.FC = () => {
                                     <button
                                       type="button"
                                       onClick={() =>
-                                        handleCommand(i, { type: 'MOVE_RIGHT', steps: stepCount })
+                                        handleCommand(i, {
+                                          type: 'MOVE_RIGHT',
+                                          steps: stepCount,
+                                          counts: stepCount,
+                                        })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-emerald-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowRight className="w-3.5 h-3.5" />
                                       Kanan
                                     </button>
                                   </div>
+                                  <div className="text-[10px] text-slate-400 font-mono-tabular text-right">
+                                    Jarak: {(stepCount * field.gridStep).toFixed(2)}m · +{stepCount} hit
+                                  </div>
                                 </div>
 
                                 {/* Rotation (Hadap / Serong / Balik) */}
-                                <div className="lg:col-span-5 bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2.5">
+                                <div className="lg:col-span-4 bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2.5">
                                   <div className="flex items-center justify-between">
                                     <span className="text-[11px] font-semibold text-white">
-                                      Hadap, Serong &amp; Balik Kanan
+                                      Hadap (1× = 1 hit)
                                     </span>
-                                    <span className="text-[10px] font-mono-tabular text-sky-300">
-                                      Saat ini: {e.facing}°
+                                    <span className="text-[10px] font-mono-tabular text-amber-300">
+                                      Arah: {e.facing}°
                                     </span>
                                   </div>
                                   <div className="grid grid-cols-5 gap-1.5">
                                     <button
                                       type="button"
-                                      onClick={() => handleCommand(i, { type: 'FACE_LEFT' })}
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-sky-600 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
+                                      onClick={() => handleCommand(i, { type: 'FACE_LEFT', counts: 1 })}
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
                                     >
                                       <RotateCcw className="w-3.5 h-3.5" />
                                       H.Kiri
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleCommand(i, { type: 'FACE_RIGHT' })}
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-sky-600 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
+                                      onClick={() => handleCommand(i, { type: 'FACE_RIGHT', counts: 1 })}
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
                                     >
                                       <RotateCw className="w-3.5 h-3.5" />
                                       H.Kanan
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleCommand(i, { type: 'FACE_SERONG_KIRI' })}
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-sky-600 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
+                                      onClick={() =>
+                                        handleCommand(i, { type: 'FACE_SERONG_KIRI', counts: 1 })
+                                      }
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
                                     >
                                       <CornerUpLeft className="w-3.5 h-3.5" />
                                       S.Kiri
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleCommand(i, { type: 'FACE_SERONG_KANAN' })}
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-sky-600 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
+                                      onClick={() =>
+                                        handleCommand(i, { type: 'FACE_SERONG_KANAN', counts: 1 })
+                                      }
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
                                     >
                                       <CornerUpRight className="w-3.5 h-3.5" />
                                       S.Kanan
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleCommand(i, { type: 'BALIK_KANAN' })}
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-600 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
+                                      onClick={() => handleCommand(i, { type: 'BALIK_KANAN', counts: 1 })}
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-amber-500 hover:text-slate-950 border border-white/10 text-slate-100 text-[10px] font-medium transition-colors cursor-pointer"
                                     >
                                       <RotateCw className="w-3.5 h-3.5" />
                                       Balik
@@ -758,42 +1300,85 @@ export const DotBookPanel: React.FC = () => {
                                   </div>
                                 </div>
 
-                                {/* In-Place March (JDT) */}
-                                <div className="lg:col-span-2 bg-[#141414] border border-white/10 rounded-lg p-3 flex flex-col justify-between gap-2">
-                                  <span className="text-[11px] font-semibold text-white">
-                                    Di Tempat
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      handleCommand(i, { type: 'IN_PLACE_MARCH', counts: st.counts })
-                                    }
-                                    className={`w-full flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
-                                      e.isInPlaceMarch
-                                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49] font-semibold'
-                                        : 'bg-[#262626] hover:bg-[#38BDF8]/80 border-white/10 text-slate-100'
-                                    }`}
-                                  >
-                                    <Footprints className="w-4 h-4" />
-                                    <span>Jalan di Tempat</span>
-                                    <span className="text-[10px] opacity-85 font-mono-tabular">
-                                      JDT · {st.counts} hit
+                                {/* In-Place March (JDT) & Hold (Diam) with explicit count */}
+                                <div className="lg:col-span-4 bg-[#141414] border border-white/10 rounded-lg p-3 space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[11px] font-semibold text-white">
+                                      JDT &amp; Diam (× hit)
                                     </span>
-                                  </button>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => setStayCount((n) => clampStayCount(n - 1))}
+                                        className="w-6 h-6 rounded bg-[#2A2A2A] hover:bg-[#383838] text-white text-xs font-bold cursor-pointer"
+                                      >
+                                        −
+                                      </button>
+                                      <input
+                                        type="number"
+                                        min={1}
+                                        max={64}
+                                        step={1}
+                                        value={stayCount}
+                                        onChange={(ev) =>
+                                          setStayCount(clampStayCount(Number(ev.target.value)))
+                                        }
+                                        className="w-12 h-6 text-center font-mono-tabular text-xs bg-[#1E1E1E] border border-white/15 rounded text-white focus:outline-none focus:border-[#38BDF8]"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => setStayCount((n) => clampStayCount(n + 1))}
+                                        className="w-6 h-6 rounded bg-[#2A2A2A] hover:bg-[#383838] text-white text-xs font-bold cursor-pointer"
+                                      >
+                                        +
+                                      </button>
+                                      <span className="text-[10px] text-slate-400">hit</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCommand(i, {
+                                          type: 'IN_PLACE_MARCH',
+                                          counts: stayCount,
+                                        })
+                                      }
+                                      className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-md border border-sky-400/45 bg-sky-500/15 hover:bg-[#38BDF8] text-sky-200 hover:text-[#082F49] text-[11px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      <Footprints className="w-3.5 h-3.5 shrink-0" />
+                                      <span>JDT ({stayCount}h)</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleCommand(i, {
+                                          type: 'HOLD',
+                                          counts: stayCount,
+                                        })
+                                      }
+                                      className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-md border border-violet-400/45 bg-violet-500/15 hover:bg-violet-500 text-violet-200 hover:text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                                    >
+                                      <PauseCircle className="w-3.5 h-3.5 shrink-0" />
+                                      <span>Diam ({stayCount}h)</span>
+                                    </button>
+                                  </div>
+                                  <div className="text-[10px] text-slate-400">
+                                    Gunakan Diam agar peserta menunggu giliran tanpa tabrakan.
+                                  </div>
                                 </div>
                               </div>
 
-                              {/* Row 3: Aba-aba Input + Applied Action Chips + Reset */}
-                              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                <div className="flex-1 min-w-[220px]">
-                                  <input
-                                    type="text"
-                                    value={st.command}
-                                    onChange={(ev) => updateSetMeta(st.id, { command: ev.target.value })}
-                                    placeholder="Tulis aba-aba atau catatan Step ini..."
-                                    className="w-full px-3 py-2 bg-[#121212] border border-white/15 rounded-md text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
-                                  />
-                                </div>
+                              {/* Row 3: Aba-aba Input + Interactive Reorderable Action Sequence + Reset */}
+                              <div className="space-y-2.5 pt-1">
+                                <input
+                                  type="text"
+                                  value={st.command}
+                                  onChange={(ev) => updateSetMeta(st.id, { command: ev.target.value })}
+                                  placeholder="Tulis aba-aba atau catatan Step ini..."
+                                  className="w-full px-3 py-2 bg-[#121212] border border-white/15 rounded-md text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
+                                />
 
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {appliedActions.length > 0 ? (
@@ -801,9 +1386,58 @@ export const DotBookPanel: React.FC = () => {
                                       {appliedActions.map((act, actIdx) => (
                                         <span
                                           key={`${act.type}-${actIdx}`}
-                                          className="px-2 py-1 rounded bg-sky-500/15 border border-sky-400/40 text-sky-200 font-mono-tabular text-[10px]"
+                                          className={`inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded border font-mono-tabular text-[10px] ${getActionChipStyle(
+                                            act.type
+                                          )}`}
                                         >
-                                          {formatStepAction(act)}
+                                          <span>{formatStepAction(act)}</span>
+                                          {actIdx > 0 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const next = [...appliedActions];
+                                                [next[actIdx - 1], next[actIdx]] = [
+                                                  next[actIdx],
+                                                  next[actIdx - 1],
+                                                ];
+                                                handleReplaceActions(i, st.id, next);
+                                              }}
+                                              className="p-0.5 rounded hover:bg-black/25 cursor-pointer"
+                                              title="Geser lebih awal"
+                                            >
+                                              <ChevronLeft className="w-3 h-3" />
+                                            </button>
+                                          )}
+                                          {actIdx < appliedActions.length - 1 && (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const next = [...appliedActions];
+                                                [next[actIdx + 1], next[actIdx]] = [
+                                                  next[actIdx],
+                                                  next[actIdx + 1],
+                                                ];
+                                                handleReplaceActions(i, st.id, next);
+                                              }}
+                                              className="p-0.5 rounded hover:bg-black/25 cursor-pointer"
+                                              title="Geser lebih akhir"
+                                            >
+                                              <ChevronRight className="w-3 h-3" />
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const next = appliedActions.filter(
+                                                (_, idx) => idx !== actIdx
+                                              );
+                                              handleReplaceActions(i, st.id, next);
+                                            }}
+                                            className="p-0.5 rounded hover:bg-red-500/35 hover:text-white cursor-pointer"
+                                            title="Hapus gerakan ini"
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
                                         </span>
                                       ))}
                                       <button
@@ -811,12 +1445,12 @@ export const DotBookPanel: React.FC = () => {
                                         onClick={() => handleResetActions(i, st.id)}
                                         className="px-2.5 py-1 rounded bg-white/8 hover:bg-red-500/25 border border-white/15 text-slate-200 hover:text-red-200 text-[10px] font-medium cursor-pointer"
                                       >
-                                        Reset aksi
+                                        Reset semua
                                       </button>
                                     </>
                                   ) : (
                                     <span className="text-[11px] text-slate-500">
-                                      Belum ada perintah langkah pada Step ini
+                                      Belum ada perintah gerakan pada Step ini
                                     </span>
                                   )}
                                 </div>

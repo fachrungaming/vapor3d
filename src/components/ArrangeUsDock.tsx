@@ -628,20 +628,24 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                     </div>
                   </div>
                   <div className="space-y-1 pt-1.5 border-t border-white/10">
-                    <div className="text-[10px] text-neutral-400 font-semibold">Perintah PBB (Relatif Hadap)</div>
+                    <div className="text-[10px] text-neutral-400 font-semibold">Perintah PBB (1× gerak = 1 hit)</div>
                     <div className="grid grid-cols-4 gap-1 text-[10px]">
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Depan</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Blk</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kiri</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kanan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: 1, counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Depan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: 1, counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Blk</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: 1, counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kiri</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: 1, counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kanan</button>
                     </div>
                     <div className="grid grid-cols-3 gap-1 text-[10px]">
-                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_LEFT' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">H.Kiri</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_RIGHT' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">H.Kanan</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'BALIK_KANAN' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">Balik</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KIRI' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kiri</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KANAN' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kanan</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: currSet.counts })} className="py-1 rounded bg-[#38BDF8]/20 hover:bg-[#38BDF8] border border-[#38BDF8]/60 text-[#7DD3FC] hover:text-[#082F49] font-semibold cursor-pointer">JDT</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_LEFT', counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">H.Kiri</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_RIGHT', counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">H.Kanan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'BALIK_KANAN', counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">Balik</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KIRI', counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kiri</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KANAN', counts: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kanan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: 1 })} className="py-1 rounded bg-[#38BDF8]/20 hover:bg-[#38BDF8] border border-[#38BDF8]/60 text-[#7DD3FC] hover:text-[#082F49] font-semibold cursor-pointer" title="Jalan di tempat (+1 hitungan)">JDT +1</button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1 text-[10px]">
+                      <button type="button" onClick={() => applyStepCommand({ type: 'HOLD', counts: 1 })} className="py-1 rounded bg-amber-500/15 hover:bg-amber-400 border border-amber-400/50 text-amber-200 hover:text-amber-950 font-semibold cursor-pointer" title="Diam menunggu (+1 hitungan)">Diam +1</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'HOLD', counts: currSet.counts })} className="py-1 rounded bg-amber-500/10 hover:bg-amber-400 border border-amber-400/35 text-amber-300 hover:text-amber-950 font-semibold cursor-pointer" title={`Diam penuh (${currSet.counts} hitungan)`}>Diam ({currSet.counts}h)</button>
                     </div>
                   </div>
                 </div>

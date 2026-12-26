@@ -13,9 +13,16 @@ import {
   createPasukanByCount,
   formatStepAction,
   generatePresetPoses,
+  getActionCounts,
   normalizeDeg,
+  recomputePoseFromActions,
   transformPoses,
 } from '../lib/choreography';
+import {
+  generateAutoChoreography,
+  type AutoChoreographyOptions,
+  type AutoChoreographyResult,
+} from '../lib/autoChoreographer';
 import type {
   AppPreferences,
   AppTab,
@@ -259,8 +266,10 @@ interface FormationStoreState {
     baseSets?: FormationSet[]
   ) => void;
   applyStepCommand: (action: StepAction, targetMemberIds?: string[]) => void;
+  replaceMemberActions: (setId: string, memberIds: string[], actions: StepAction[]) => void;
   convertDeltaToCommand: (setId: string, memberId: string, dx: number, dy: number) => void;
   clearMemberActions: (setId: string, memberIds: string[]) => void;
+  applyAutoChoreography: (options: AutoChoreographyOptions) => AutoChoreographyResult | null;
   updateSetMeta: (setId: string, partial: Partial<Pick<FormationSet, 'name' | 'command' | 'stepType' | 'counts' | 'holdCounts'>>) => void;
   addSet: (afterIndex?: number) => void;
   duplicateSet: (index: number) => void;
@@ -552,10 +561,10 @@ export const useFormationStore = create<FormationStoreState>((set, get) => ({
 
     const field = useFieldStore.getState().field;
     const fieldHalfH = field.height / 2;
-    const effectiveAction: StepAction =
-      action.type === 'IN_PLACE_MARCH'
-        ? { ...action, counts: action.counts ?? currSet.counts }
-        : action;
+    const effectiveAction: StepAction = {
+      ...action,
+      counts: getActionCounts(action),
+    };
 
     s.pushHistory();
     const nextPoses = { ...currSet.poses };
@@ -574,6 +583,45 @@ export const useFormationStore = create<FormationStoreState>((set, get) => ({
         ? `${label} diterapkan ke ${ids.length} peserta.`
         : `${label} diterapkan.`
     );
+    if (s.preferences.autoSave) get().saveToLocalStorage();
+  },
+
+  replaceMemberActions: (setId, memberIds, actions) => {
+    const s = get();
+    if (s.readOnlyViewer || memberIds.length === 0) return;
+    const setIdx = s.sets.findIndex((st) => st.id === setId);
+    if (setIdx < 0) return;
+    const prevSet = setIdx > 0 ? s.sets[setIdx - 1] : null;
+    const field = useFieldStore.getState().field;
+    const fieldHalfH = field.height / 2;
+
+    s.pushHistory();
+    set({
+      sets: s.sets.map((st, idx) => {
+        if (idx !== setIdx) return st;
+        const nextPoses = { ...st.poses };
+        memberIds.forEach((id) => {
+          const currPose = nextPoses[id];
+          if (!currPose) return;
+          if (prevSet && prevSet.poses[id]) {
+            nextPoses[id] = recomputePoseFromActions(
+              prevSet.poses[id],
+              actions,
+              field.gridStep,
+              fieldHalfH
+            );
+          } else {
+            nextPoses[id] = {
+              ...currPose,
+              actions: actions.map((a) => ({ ...a, counts: getActionCounts(a) })),
+              isInPlaceMarch: actions.some((a) => a.type === 'IN_PLACE_MARCH'),
+            };
+          }
+        });
+        return { ...st, poses: nextPoses };
+      }),
+      transitionProgress: 1,
+    });
     if (s.preferences.autoSave) get().saveToLocalStorage();
   },
 
@@ -621,6 +669,39 @@ export const useFormationStore = create<FormationStoreState>((set, get) => ({
     });
     s.setToast('Riwayat langkah pada step ini dibersihkan.');
     if (s.preferences.autoSave) get().saveToLocalStorage();
+  },
+
+  applyAutoChoreography: (options) => {
+    const s = get();
+    if (s.readOnlyViewer || s.sets.length < 2) return null;
+    const field = useFieldStore.getState().field;
+    const result = generateAutoChoreography(
+      s.sets,
+      s.members,
+      field,
+      options,
+      s.activeSetIndex,
+      s.meta.minSpacingThreshold,
+      s.meta.maxStepThreshold
+    );
+
+    s.pushHistory();
+    set({
+      sets: result.nextSets,
+      transitionProgress: 1,
+    });
+    const fixed = result.totalCollisionsBefore - result.totalCollisionsAfter;
+    const scopeLabel =
+      options.scope === 'active'
+        ? `Step ${s.activeSetIndex + 1}`
+        : `${result.stepSummaries.length} Step`;
+    s.setToast(
+      result.totalCollisionsAfter === 0
+        ? `Gerakan otomatis selesai (${scopeLabel}): 0 tabrakan!`
+        : `Gerakan otomatis diterapkan (${scopeLabel}): tabrakan ${result.totalCollisionsBefore} → ${result.totalCollisionsAfter}${fixed > 0 ? ` (−${fixed})` : ''}.`
+    );
+    if (s.preferences.autoSave) get().saveToLocalStorage();
+    return result;
   },
 
   updateSetMeta: (setId, partial) => {

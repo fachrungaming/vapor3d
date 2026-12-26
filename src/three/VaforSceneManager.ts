@@ -51,9 +51,39 @@ export interface DragHudState {
   propagateToNext: boolean;
 }
 
+export type LiftRidePhase =
+  | 'idle'
+  | 'to_lift'
+  | 'wait_doors'
+  | 'enter_lift'
+  | 'close_doors'
+  | 'ride_vertical'
+  | 'open_doors'
+  | 'exit_lift'
+  | 'to_vantage';
+
+export interface LaptopPopoutPayload {
+  laptopId: string;
+  laptopLabel: string;
+  deskLabel: string;
+  originRect: { x: number; y: number; width: number; height: number };
+}
+
+export interface FloorPovState {
+  active: boolean;
+  floor: 1 | 2;
+  riding: boolean;
+  targetFloor: 1 | 2 | null;
+  phase: LiftRidePhase;
+  seated: boolean;
+  seatLabel: string | null;
+}
+
 export interface SceneInteractionCallbacks {
   onSelectMember: (id: string, multi: boolean) => void;
   onVideotronClick: () => void;
+  onLaptopScreenClick?: (payload: LaptopPopoutPayload) => void;
+  onFloorPovChange?: (pov: FloorPovState | null) => void;
   onDragHud: (hud: DragHudState | null) => void;
   onDragMove: (
     setId: string,
@@ -182,6 +212,56 @@ export class VaforSceneManager {
   private liftCable: THREE.Mesh | null = null;
   private liftShaftTopY = MEZZ_Y + 3.0;
   private liftCabinH = 2.38;
+  private liftX = -HALL_W / 2 + 1.5;
+  private liftZ = -5.75;
+  private liftLandingZ = -3.65;
+  private ambientCabY = 0;
+  private ambientDoorOpen = 0;
+  private currentCabY = 0;
+  private currentDoorOpen = 0;
+
+  // Floor 1 / 2 POV via Lift state
+  private mezzFloorMeshes: THREE.Mesh[] = [];
+  private chairHitMeshes: THREE.Mesh[] = [];
+  private chairGroups = new Map<string, { group: THREE.Group; label: string; deskLabel: string }>();
+  private laptopScreenMeshes: THREE.Mesh[] = [];
+  private povMarkerGroup = new THREE.Group();
+  private povMarkerFade = 0;
+  private povNormalMatrix = new THREE.Matrix3();
+  private povHitNormal = new THREE.Vector3();
+  private povActive = false;
+  private povFloor: 1 | 2 = 1;
+  private povSeated = false;
+  private povSeatLabel: string | null = null;
+  private povSeatChairId: string | null = null;
+  private povOverlayOpen = false;
+  private povPos = new THREE.Vector3();
+  private povYaw = 0;
+  private povPitch = 0;
+  private povTransitioning = false;
+  private povSavedCamPos = new THREE.Vector3();
+  private povSavedTarget = new THREE.Vector3();
+  private povLookPointerId: number | null = null;
+  private povLookStartX = 0;
+  private povLookStartY = 0;
+  private povLookStartYaw = 0;
+  private povLookStartPitch = 0;
+  private povTargetEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private povTargetQuat = new THREE.Quaternion();
+  private liftRidePhase: LiftRidePhase = 'idle';
+  private liftRideElapsed = 0;
+  private liftRideDuration = 0;
+  private liftRideFromFloor: 1 | 2 = 1;
+  private liftRideToFloor: 1 | 2 = 2;
+  private liftCustomTarget: { x: number; z: number } | null = null;
+  private liftRideStartPos = new THREE.Vector3();
+  private liftRideEndPos = new THREE.Vector3();
+  private liftRideStartQuat = new THREE.Quaternion();
+  private liftRideEndQuat = new THREE.Quaternion();
+  private liftRideStartCabY = 0;
+  private liftRideStartDoor = 0;
+  private liftManualLookOffsetYaw = 0;
+  private liftManualLookOffsetPitch = 0;
 
   // Camera transition & WASD state
   private transitionActive = false;
@@ -301,6 +381,7 @@ export class VaforSceneManager {
     this.setupLighting();
     this.buildArchitecture();
     this.buildHologramProjector();
+    this.buildPovTargetMarker();
 
     this.scene.add(
       this.hallGroup,
@@ -312,7 +393,8 @@ export class VaforSceneManager {
       this.collisionGroup,
       this.boundaryGroup,
       this.hologramGroup,
-      this.dragFeedbackGroup
+      this.dragFeedbackGroup,
+      this.povMarkerGroup
     );
 
     if (!this.isSoftwareGl) {
@@ -809,6 +891,7 @@ export class VaforSceneManager {
     mezzRight.castShadow = true;
 
     this.hallGroup.add(mezzSouth, mezzLeft, mezzRight);
+    this.mezzFloorMeshes = [mezzSouth, mezzLeft, mezzRight];
 
     // Red reference elevation trim line around the U-shaped Mezzanine edge
     const trimSouth = new THREE.Mesh(new THREE.BoxGeometry(southW - wingW * 2, 0.14, 0.12), redTrimMat);
@@ -867,6 +950,9 @@ export class VaforSceneManager {
     const cabD = liftD - 0.24;
     this.liftShaftTopY = shaftH;
     this.liftCabinH = cabH;
+    this.liftX = liftX;
+    this.liftZ = liftZ;
+    this.liftLandingZ = wingNorthZ + 1.15;
 
     const liftGroup = new THREE.Group();
     liftGroup.position.set(liftX, 0, liftZ);
@@ -1080,17 +1166,25 @@ export class VaforSceneManager {
 
     this.hallGroup.add(liftGroup);
 
-    // Angled 3-Segment Coach Console Desk & 3 Laptops on South Mezzanine (centered overlooking Videotron)
-    const consoleDesk = createCoachConsole();
+    // Angled 3-Segment Coach Console Desk & 3 Laptops on South Mezzanine (mirroring live Videotron)
+    const consoleDesk = createCoachConsole(this.videotronTex, {
+      deskId: 'main-desk',
+      deskLabel: 'Meja Utama',
+    });
     consoleDesk.position.set(-2.2, MEZZ_Y, 9.9);
     this.hallGroup.add(consoleDesk);
+    this.registerDeskInteractables(consoleDesk);
 
-    // Secondary Side Workstation Desk on Left Mezzanine Wing (facing central courtyard)
-    const sideDesk = createCoachConsole();
+    // Secondary Side Workstation Desk on Left Mezzanine Wing (facing central courtyard, mirroring live Videotron)
+    const sideDesk = createCoachConsole(this.videotronTex, {
+      deskId: 'side-desk',
+      deskLabel: 'Meja Samping',
+    });
     sideDesk.scale.set(0.84, 0.94, 0.84);
     sideDesk.rotation.y = -Math.PI / 2;
     sideDesk.position.set(-12.75, MEZZ_Y, 1.4);
     this.hallGroup.add(sideDesk);
+    this.registerDeskInteractables(sideDesk);
 
     // ─── SLIM CURVED CONCAVE VIDEOTRON (Rear Wall facing Mezzanine U) ───
     const screenRadius = 24;
@@ -1463,6 +1557,85 @@ export class VaforSceneManager {
     }
   }
 
+  private registerDeskInteractables(deskGroup: THREE.Group): void {
+    deskGroup.traverse((obj) => {
+      if (obj instanceof THREE.Group && obj.userData.isChair && obj.userData.chairId) {
+        this.chairGroups.set(obj.userData.chairId as string, {
+          group: obj,
+          label: (obj.userData.chairLabel as string) || 'Kursi',
+          deskLabel: (obj.userData.deskLabel as string) || 'Meja',
+        });
+      }
+      if (obj instanceof THREE.Mesh) {
+        if (obj.userData.isChairHitBox) {
+          this.chairHitMeshes.push(obj);
+        }
+        if (obj.userData.isLaptopScreen) {
+          this.laptopScreenMeshes.push(obj);
+        }
+      }
+    });
+  }
+
+  public getVideotronCanvas(): HTMLCanvasElement {
+    return this.videotronCanvas;
+  }
+
+  public forceRefreshVideotron(): void {
+    this.refreshVideotron(true);
+  }
+
+  public setLaptopOverlayOpen(open: boolean): void {
+    this.povOverlayOpen = open;
+    if (open) {
+      this.povLookPointerId = null;
+      this.refreshVideotron(true);
+    }
+  }
+
+  private projectMeshToViewportRect(mesh: THREE.Mesh): {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } {
+    mesh.updateWorldMatrix(true, false);
+    const geom = mesh.geometry as THREE.PlaneGeometry;
+    const hw = (geom.parameters?.width ?? 0.42) / 2;
+    const hh = (geom.parameters?.height ?? 0.22) / 2;
+    const corners = [
+      new THREE.Vector3(-hw, -hh, 0),
+      new THREE.Vector3(hw, -hh, 0),
+      new THREE.Vector3(hw, hh, 0),
+      new THREE.Vector3(-hw, hh, 0),
+    ];
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const c of corners) {
+      c.applyMatrix4(mesh.matrixWorld).project(this.camera);
+      const sx = rect.left + ((c.x + 1) / 2) * rect.width;
+      const sy = rect.top + ((-c.y + 1) / 2) * rect.height;
+      minX = Math.min(minX, sx);
+      maxX = Math.max(maxX, sx);
+      minY = Math.min(minY, sy);
+      maxY = Math.max(maxY, sy);
+    }
+    const w = Math.max(80, maxX - minX);
+    const h = Math.max(48, maxY - minY);
+    if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+      return {
+        x: window.innerWidth / 2 - 120,
+        y: window.innerHeight / 2 - 64,
+        width: 240,
+        height: 128,
+      };
+    }
+    return { x: minX, y: minY, width: w, height: h };
+  }
+
   private refreshVideotron(force = false): void {
     if (!this.state) return;
     const now = performance.now();
@@ -1483,9 +1656,355 @@ export class VaforSceneManager {
     this.videotronTex.needsUpdate = true;
   }
 
+  private buildPovTargetMarker(): void {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.36, 0.5, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    const dot = new THREE.Mesh(
+      new THREE.CircleGeometry(0.12, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    dot.rotation.x = -Math.PI / 2;
+    dot.position.y = 0.004;
+    this.povMarkerGroup.add(ring, dot);
+    this.povMarkerGroup.visible = false;
+  }
+
+  private showPovMarkerAt(x: number, floorY: number, z: number): void {
+    this.povMarkerGroup.position.set(x, floorY + 0.03, z);
+    this.povMarkerGroup.visible = true;
+    this.povMarkerFade = 1.6;
+  }
+
+  private clampFloorPoint(floor: 1 | 2, worldX: number, worldZ: number): { x: number; z: number } {
+    if (floor === 1) {
+      return {
+        x: THREE.MathUtils.clamp(worldX, -HALL_W / 2 + 1.0, HALL_W / 2 - 1.0),
+        z: THREE.MathUtils.clamp(worldZ, -HALL_D / 2 + 1.2, HALL_D / 2 - 1.2),
+      };
+    }
+    if (this.isInsideMezzanineWalk(worldX, worldZ)) {
+      return { x: worldX, z: worldZ };
+    }
+    // Snap safely to nearest valid oak mezzanine zone
+    const cx = THREE.MathUtils.clamp(worldX, -14.2, 14.2);
+    const cz = THREE.MathUtils.clamp(worldZ, -4.45, 12.4);
+    if (cz >= 7.45) return { x: cx, z: cz };
+    return {
+      x: cx < 0 ? THREE.MathUtils.clamp(cx, -14.2, -10.35) : THREE.MathUtils.clamp(cx, 10.35, 14.2),
+      z: cz,
+    };
+  }
+
+  private getFloorVantageFromPoint(
+    floor: 1 | 2,
+    worldX: number,
+    worldZ: number
+  ): { pos: THREE.Vector3; look: THREE.Vector3 } {
+    const pt = this.clampFloorPoint(floor, worldX, worldZ);
+    const eyeY = this.getFloorEyeY(floor);
+    const pos = new THREE.Vector3(pt.x, eyeY, pt.z);
+    const distToCenter = Math.hypot(pt.x, pt.z);
+    const look =
+      floor === 2 || distToCenter > 1.2
+        ? new THREE.Vector3(0, 1.5, 0)
+        : new THREE.Vector3(0, 2.1, -HALL_D / 2);
+    return { pos, look };
+  }
+
+  private getFloorEyeY(floor: 1 | 2): number {
+    return (floor === 2 ? MEZZ_Y : 0) + 1.65;
+  }
+
+  private getFloorCabY(floor: 1 | 2): number {
+    return floor === 2 ? MEZZ_Y - 0.14 : 0;
+  }
+
+  private getFloorVantage(floor: 1 | 2): { pos: THREE.Vector3; look: THREE.Vector3 } {
+    if (floor === 1) {
+      return {
+        pos: new THREE.Vector3(0, this.getFloorEyeY(1), 7.2),
+        look: new THREE.Vector3(0, 1.5, -1.8),
+      };
+    }
+    return {
+      pos: new THREE.Vector3(-11.4, this.getFloorEyeY(2), -1.8),
+      look: new THREE.Vector3(0, 1.4, -0.5),
+    };
+  }
+
+  private computeLookYawPitch(from: THREE.Vector3, target: THREE.Vector3): { yaw: number; pitch: number } {
+    const dir = new THREE.Vector3().subVectors(target, from).normalize();
+    return {
+      yaw: Math.atan2(-dir.x, -dir.z),
+      pitch: THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dir.y, -0.95, 0.95)), -1.15, 1.15),
+    };
+  }
+
+  private computeLookQuat(from: THREE.Vector3, target: THREE.Vector3): THREE.Quaternion {
+    const { yaw, pitch } = this.computeLookYawPitch(from, target);
+    const e = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+    return new THREE.Quaternion().setFromEuler(e);
+  }
+
+  private isInsideMezzanineWalk(x: number, z: number): boolean {
+    const onSouth = z >= 7.45 && z <= 12.4 && x >= -14.2 && x <= 14.2;
+    const onLeft = x >= -14.2 && x <= -10.35 && z >= -4.45 && z <= 12.4;
+    const onRight = x >= 10.35 && x <= 14.2 && z >= -4.45 && z <= 12.4;
+    return onSouth || onLeft || onRight;
+  }
+
+  private emitFloorPov(): void {
+    if (!this.povActive) {
+      this.callbacks.onFloorPovChange?.(null);
+      return;
+    }
+    this.callbacks.onFloorPovChange?.({
+      active: true,
+      floor: this.povFloor,
+      riding: this.liftRidePhase !== 'idle',
+      targetFloor: this.liftRidePhase !== 'idle' ? this.liftRideToFloor : null,
+      phase: this.liftRidePhase,
+      seated: this.povSeated,
+      seatLabel: this.povSeatLabel,
+    });
+  }
+
+  public sitInChair(chairId: string): void {
+    if (!this.povActive || this.povFloor !== 2 || this.liftRidePhase !== 'idle') return;
+    const entry = this.chairGroups.get(chairId);
+    if (!entry) return;
+
+    entry.group.updateWorldMatrix(true, false);
+    // Eye height while seated in ergonomic gaming chair, looking forward across its laptop screen into the courtyard
+    const seatEye = new THREE.Vector3(0, 1.24, 0.04).applyMatrix4(entry.group.matrixWorld);
+    const seatLook = new THREE.Vector3(0, 0.99, 1.15).applyMatrix4(entry.group.matrixWorld);
+    const lp = this.computeLookYawPitch(seatEye, seatLook);
+
+    this.povSeated = true;
+    this.povSeatChairId = chairId;
+    this.povSeatLabel = `${entry.label} · ${entry.deskLabel}`;
+    this.povPos.copy(seatEye);
+    this.povYaw = lp.yaw;
+    this.povPitch = lp.pitch;
+    this.povTransitioning = true;
+    this.povMarkerGroup.visible = false;
+    this.emitFloorPov();
+  }
+
+  public standUpFromChair(): void {
+    if (!this.povActive || !this.povSeated) return;
+    const entry = this.povSeatChairId ? this.chairGroups.get(this.povSeatChairId) : null;
+    if (entry) {
+      entry.group.updateWorldMatrix(true, false);
+      const stepBack = new THREE.Vector3(0, 0, -0.58).applyMatrix4(entry.group.matrixWorld);
+      const clamped = this.clampFloorPoint(2, stepBack.x, stepBack.z);
+      this.povPos.set(clamped.x, this.getFloorEyeY(2), clamped.z);
+    } else {
+      this.povPos.y = this.getFloorEyeY(2);
+    }
+    this.povSeated = false;
+    this.povSeatChairId = null;
+    this.povSeatLabel = null;
+    this.povTransitioning = true;
+    this.emitFloorPov();
+  }
+
+  private beginLiftPhase(phase: LiftRidePhase, duration: number): void {
+    this.liftRidePhase = phase;
+    this.liftRideElapsed = 0;
+    this.liftRideDuration = Math.max(0.15, duration);
+    this.liftRideStartPos.copy(this.camera.position);
+    this.liftRideStartQuat.copy(this.camera.quaternion);
+    this.liftRideStartCabY = this.currentCabY;
+    this.liftRideStartDoor = this.currentDoorOpen;
+
+    const fromY = this.getFloorEyeY(this.liftRideFromFloor);
+    const toY = this.getFloorEyeY(this.liftRideToFloor);
+    const landingFrom = new THREE.Vector3(this.liftX, fromY, this.liftLandingZ);
+    const insideFrom = new THREE.Vector3(this.liftX, fromY, this.liftZ);
+    const insideTo = new THREE.Vector3(this.liftX, toY, this.liftZ);
+    const landingTo = new THREE.Vector3(this.liftX, toY, this.liftLandingZ);
+
+    if (phase === 'to_lift') {
+      this.liftRideEndPos.copy(landingFrom);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(landingFrom, new THREE.Vector3(this.liftX, fromY - 0.1, this.liftZ))
+      );
+      this.liftManualLookOffsetYaw = 0;
+      this.liftManualLookOffsetPitch = 0;
+    } else if (phase === 'wait_doors') {
+      this.liftRideEndPos.copy(landingFrom);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(landingFrom, new THREE.Vector3(this.liftX, fromY - 0.1, this.liftZ))
+      );
+    } else if (phase === 'enter_lift') {
+      this.liftRideEndPos.copy(insideFrom);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(insideFrom, new THREE.Vector3(0, fromY * 0.45 + 1.2, 0))
+      );
+    } else if (phase === 'close_doors') {
+      this.liftRideEndPos.copy(insideFrom);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(insideFrom, new THREE.Vector3(0, fromY * 0.45 + 1.2, 0))
+      );
+    } else if (phase === 'ride_vertical') {
+      this.liftRideEndPos.copy(insideTo);
+      const baseLook = this.computeLookYawPitch(
+        insideTo,
+        new THREE.Vector3(0, toY * 0.45 + 1.2, 0)
+      );
+      this.povYaw = baseLook.yaw;
+      this.povPitch = baseLook.pitch;
+      this.liftRideEndQuat.copy(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(baseLook.pitch, baseLook.yaw, 0, 'YXZ'))
+      );
+    } else if (phase === 'open_doors') {
+      this.liftRideEndPos.copy(insideTo);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(insideTo, new THREE.Vector3(this.liftX, toY - 0.1, this.liftLandingZ + 1.2))
+      );
+      this.liftManualLookOffsetYaw = 0;
+      this.liftManualLookOffsetPitch = 0;
+    } else if (phase === 'exit_lift') {
+      this.liftRideEndPos.copy(landingTo);
+      this.liftRideEndQuat.copy(
+        this.computeLookQuat(landingTo, new THREE.Vector3(0, 1.5, 0))
+      );
+    } else if (phase === 'to_vantage') {
+      const v = this.liftCustomTarget
+        ? this.getFloorVantageFromPoint(
+            this.liftRideToFloor,
+            this.liftCustomTarget.x,
+            this.liftCustomTarget.z
+          )
+        : this.getFloorVantage(this.liftRideToFloor);
+      this.liftRideEndPos.copy(v.pos);
+      const lp = this.computeLookYawPitch(v.pos, v.look);
+      this.povYaw = lp.yaw;
+      this.povPitch = lp.pitch;
+      this.povPos.copy(v.pos);
+      this.liftRideEndQuat.copy(
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(lp.pitch, lp.yaw, 0, 'YXZ'))
+      );
+    }
+
+    this.emitFloorPov();
+  }
+
+  public goToFloorPov(targetFloor: 1 | 2, customTarget?: { x: number; z: number }): void {
+    // Already riding? Ignore duplicate clicks until arrived
+    if (this.liftRidePhase !== 'idle') return;
+
+    this.transitionActive = false;
+    this.tourActive = false;
+    this.controls.enabled = false;
+    this.camera.rotation.order = 'YXZ';
+
+    if (!this.povActive) {
+      this.povSavedCamPos.copy(this.camera.position);
+      this.povSavedTarget.copy(this.controls.target);
+      this.povActive = true;
+      this.povFloor = targetFloor;
+      const v = customTarget
+        ? this.getFloorVantageFromPoint(targetFloor, customTarget.x, customTarget.z)
+        : this.getFloorVantage(targetFloor);
+      this.povPos.copy(v.pos);
+      const lp = this.computeLookYawPitch(v.pos, v.look);
+      this.povYaw = lp.yaw;
+      this.povPitch = lp.pitch;
+      this.povTransitioning = true;
+      this.emitFloorPov();
+      return;
+    }
+
+    // Already on the requested floor? Glide smoothly straight to the spot (or default vantage)
+    if (this.povFloor === targetFloor) {
+      this.povSeated = false;
+      this.povSeatChairId = null;
+      this.povSeatLabel = null;
+      const v = customTarget
+        ? this.getFloorVantageFromPoint(targetFloor, customTarget.x, customTarget.z)
+        : this.getFloorVantage(targetFloor);
+      this.povPos.copy(v.pos);
+      const lp = this.computeLookYawPitch(v.pos, v.look);
+      this.povYaw = lp.yaw;
+      this.povPitch = lp.pitch;
+      this.povTransitioning = true;
+      if (customTarget) {
+        this.showPovMarkerAt(v.pos.x, targetFloor === 2 ? MEZZ_Y : 0.005, v.pos.z);
+      }
+      this.emitFloorPov();
+      return;
+    }
+
+    // Switching floor (L1 <-> L2) MUST go through the panoramic glass Lift!
+    this.povSeated = false;
+    this.povSeatChairId = null;
+    this.povSeatLabel = null;
+    this.povTransitioning = false;
+    this.liftRideFromFloor = this.povFloor;
+    this.liftRideToFloor = targetFloor;
+    this.liftCustomTarget = customTarget ? { ...customTarget } : null;
+    if (customTarget) {
+      const clamped = this.clampFloorPoint(targetFloor, customTarget.x, customTarget.z);
+      this.showPovMarkerAt(clamped.x, targetFloor === 2 ? MEZZ_Y : 0.005, clamped.z);
+    }
+    const distToLanding = Math.hypot(
+      this.camera.position.x - this.liftX,
+      this.camera.position.z - this.liftLandingZ
+    );
+    const walkDuration = THREE.MathUtils.clamp(distToLanding / 9.5, 0.85, 1.9);
+    this.beginLiftPhase('to_lift', walkDuration);
+  }
+
+  public exitFloorPov(restoreCamera = true): void {
+    if (!this.povActive) return;
+    this.povActive = false;
+    this.povSeated = false;
+    this.povSeatChairId = null;
+    this.povSeatLabel = null;
+    this.povTransitioning = false;
+    this.liftRidePhase = 'idle';
+    this.liftCustomTarget = null;
+    this.povMarkerGroup.visible = false;
+    this.povMarkerFade = 0;
+    this.povLookPointerId = null;
+    this.liftManualLookOffsetYaw = 0;
+    this.liftManualLookOffsetPitch = 0;
+    this.camera.rotation.order = 'XYZ';
+    this.camera.fov = 50;
+    this.camera.updateProjectionMatrix();
+    this.controls.enabled = true;
+
+    if (restoreCamera) {
+      _camTargetPos.copy(this.povSavedCamPos);
+      _camTargetLook.copy(this.povSavedTarget);
+      this.transitionActive = true;
+    }
+    this.emitFloorPov();
+  }
+
   public flyToPreset(preset: CameraPreset): void {
     const cfg = CAMERA_PRESETS[preset];
     if (!cfg) return;
+    if (this.povActive) {
+      this.exitFloorPov(false);
+    }
     _camTargetPos.set(...cfg.pos);
     _camTargetLook.set(...cfg.target);
     this.transitionActive = true;
@@ -1493,6 +2012,9 @@ export class VaforSceneManager {
   }
 
   public setTourActive(val: boolean): void {
+    if (val && this.povActive) {
+      this.exitFloorPov(false);
+    }
     this.tourActive = val;
     if (val) this.transitionActive = false;
   }
@@ -1810,6 +2332,14 @@ export class VaforSceneManager {
 
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
 
+      if (this.povActive && !this.povOverlayOpen) {
+        this.povLookPointerId = e.pointerId;
+        this.povLookStartX = e.clientX;
+        this.povLookStartY = e.clientY;
+        this.povLookStartYaw = this.liftRidePhase === 'ride_vertical' ? this.liftManualLookOffsetYaw : this.povYaw;
+        this.povLookStartPitch = this.liftRidePhase === 'ride_vertical' ? this.liftManualLookOffsetPitch : this.povPitch;
+      }
+
       if (!this.state || this.state.readOnlyViewer || this.state.isPlaying) return;
 
       setPointerNDC(e.clientX, e.clientY);
@@ -1818,6 +2348,7 @@ export class VaforSceneManager {
       const hits = this.raycaster.intersectObjects(hitMeshes, false);
       if (hits.length === 0) return;
 
+      this.povLookPointerId = null;
       const memberId = hits[0].object.userData.memberId as string;
       const member = this.state.members.find((m) => m.id === memberId);
       const currSet = this.state.sets[this.state.activeSetIndex];
@@ -1895,6 +2426,48 @@ export class VaforSceneManager {
           this.controls.enabled = true;
         }
         return;
+      }
+
+      // First-person 360° look-around drag in Floor POV or while riding inside the glass lift
+      if (this.povActive && this.povLookPointerId === e.pointerId && !this.isDraggingMember && !this.povOverlayOpen) {
+        const dx = e.clientX - this.povLookStartX;
+        const dy = e.clientY - this.povLookStartY;
+        if (Math.hypot(dx, dy) > 3) {
+          this.povTransitioning = false;
+          dom.style.cursor = 'grabbing';
+        }
+        if (this.liftRidePhase === 'ride_vertical') {
+          this.liftManualLookOffsetYaw = this.povLookStartYaw + dx * 0.0042;
+          this.liftManualLookOffsetPitch = THREE.MathUtils.clamp(
+            this.povLookStartPitch + dy * 0.0038,
+            -0.9,
+            0.9
+          );
+        } else if (this.liftRidePhase === 'idle') {
+          this.povYaw = this.povLookStartYaw + dx * 0.0042;
+          this.povPitch = THREE.MathUtils.clamp(this.povLookStartPitch + dy * 0.0038, -1.2, 1.2);
+        }
+        return;
+      }
+
+      // Hover cursor hint for clickable laptop screens & gaming chairs in POV Lt. 2
+      if (
+        this.povActive &&
+        this.povFloor === 2 &&
+        this.liftRidePhase === 'idle' &&
+        !this.povOverlayOpen &&
+        this.povLookPointerId === null &&
+        !this.isDraggingMember
+      ) {
+        setPointerNDC(e.clientX, e.clientY);
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const laptopHover = this.raycaster.intersectObjects(this.laptopScreenMeshes, false);
+        if (laptopHover.length > 0) {
+          dom.style.cursor = 'pointer';
+        } else {
+          const chairHover = this.raycaster.intersectObjects(this.chairHitMeshes, false);
+          dom.style.cursor = chairHover.length > 0 ? 'pointer' : 'grab';
+        }
       }
 
       if (!this.isDraggingMember || e.pointerId !== this.pendingPointerId || !this.state || !this.dragLeadMemberId) {
@@ -2005,13 +2578,45 @@ export class VaforSceneManager {
         return;
       }
 
-      if (this.activePointers.size === 0) {
+      if (this.povLookPointerId === e.pointerId) {
+        this.povLookPointerId = null;
+        dom.style.cursor = 'grab';
+      }
+
+      if (this.activePointers.size === 0 && !this.povActive) {
         this.controls.enabled = true;
       }
 
+      if (this.povOverlayOpen) return;
       if (Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y) > 6) return;
       setPointerNDC(e.clientX, e.clientY);
       this.raycaster.setFromCamera(this.pointer, this.camera);
+
+      // POV Lt. 2 interactive desks: Laptop screen pop-out & gaming chair seating
+      if (this.povActive && this.povFloor === 2 && this.liftRidePhase === 'idle') {
+        const laptopHits = this.raycaster.intersectObjects(this.laptopScreenMeshes, false);
+        if (laptopHits.length > 0) {
+          const hitMesh = laptopHits[0].object as THREE.Mesh;
+          const originRect = this.projectMeshToViewportRect(hitMesh);
+          this.refreshVideotron(true);
+          this.callbacks.onLaptopScreenClick?.({
+            laptopId: (hitMesh.userData.laptopId as string) || 'laptop',
+            laptopLabel: (hitMesh.userData.laptopLabel as string) || 'Laptop',
+            deskLabel: (hitMesh.userData.deskLabel as string) || 'Meja Utama',
+            originRect,
+          });
+          return;
+        }
+
+        const chairHits = this.raycaster.intersectObjects(this.chairHitMeshes, false);
+        if (chairHits.length > 0) {
+          const chairId = chairHits[0].object.userData.chairId as string | undefined;
+          if (chairId) {
+            this.sitInChair(chairId);
+            return;
+          }
+        }
+      }
 
       // Check Videotron click
       if (this.videotronMesh) {
@@ -2021,12 +2626,36 @@ export class VaforSceneManager {
           return;
         }
       }
+
+      // Click-floor POV is active ONLY while currently inside Floor POV mode!
+      if (this.povActive && this.liftRidePhase === 'idle') {
+        const floorTargets: THREE.Object3D[] = [...this.mezzFloorMeshes];
+        if (this.fieldMesh) floorTargets.push(this.fieldMesh);
+        const fHits = this.raycaster.intersectObjects(floorTargets, false);
+        for (const hit of fHits) {
+          if (!hit.face) continue;
+          this.povNormalMatrix.getNormalMatrix(hit.object.matrixWorld);
+          this.povHitNormal.copy(hit.face.normal).applyMatrix3(this.povNormalMatrix).normalize();
+          if (this.povHitNormal.y < 0.7) continue;
+          const clickedFloor: 1 | 2 = hit.object === this.fieldMesh ? 1 : 2;
+          this.goToFloorPov(clickedFloor, { x: hit.point.x, z: hit.point.z });
+          return;
+        }
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (!this.povActive || this.povOverlayOpen) return;
+      e.preventDefault();
+      this.camera.fov = THREE.MathUtils.clamp(this.camera.fov + e.deltaY * 0.03, 32, 78);
+      this.camera.updateProjectionMatrix();
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
     dom.addEventListener('pointermove', onPointerMove);
     dom.addEventListener('pointerup', onPointerUp);
     dom.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: false });
     dom.style.cursor = 'grab';
 
     this.cleanupListeners = () => {
@@ -2038,6 +2667,7 @@ export class VaforSceneManager {
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', onPointerUp);
       dom.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
     };
   }
 
@@ -2046,8 +2676,164 @@ export class VaforSceneManager {
   private updateFrame(dt: number): void {
     this.clockElapsed += dt;
 
-    // Cinematic Tour mode (C)
-    if (this.tourActive) {
+    // Gentle fade-out pulse on clicked floor POV target marker
+    if (this.povMarkerGroup.visible) {
+      this.povMarkerFade = Math.max(0, this.povMarkerFade - dt);
+      const scale = 1 + Math.sin(this.clockElapsed * 6) * 0.1;
+      this.povMarkerGroup.scale.set(scale, 1, scale);
+      if (this.povMarkerFade <= 0 && this.liftRidePhase === 'idle' && !this.povTransitioning) {
+        this.povMarkerGroup.visible = false;
+      }
+    }
+
+    // Active Floor 1 / 2 POV (and choreographed Lift Ride between floors!)
+    if (this.povActive) {
+      if (this.liftRidePhase !== 'idle') {
+        this.liftRideElapsed += dt;
+        const rawT = Math.min(1, this.liftRideElapsed / this.liftRideDuration);
+        const ease = 0.5 - 0.5 * Math.cos(rawT * Math.PI);
+
+        if (this.liftRidePhase === 'to_lift') {
+          this.camera.position.lerpVectors(this.liftRideStartPos, this.liftRideEndPos, ease);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          // Pre-summon cabin toward boarding floor while walking to lift
+          const targetCab = this.getFloorCabY(this.liftRideFromFloor);
+          this.currentCabY = THREE.MathUtils.lerp(this.liftRideStartCabY, targetCab, ease);
+          this.currentDoorOpen = THREE.MathUtils.lerp(this.liftRideStartDoor, 0, Math.min(1, rawT * 2));
+          if (rawT >= 1) this.beginLiftPhase('wait_doors', 0.85);
+        } else if (this.liftRidePhase === 'wait_doors') {
+          this.currentCabY = this.getFloorCabY(this.liftRideFromFloor);
+          this.currentDoorOpen = ease;
+          this.camera.position.copy(this.liftRideEndPos);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          if (rawT >= 1) this.beginLiftPhase('enter_lift', 1.1);
+        } else if (this.liftRidePhase === 'enter_lift') {
+          this.currentCabY = this.getFloorCabY(this.liftRideFromFloor);
+          this.currentDoorOpen = 1;
+          this.camera.position.lerpVectors(this.liftRideStartPos, this.liftRideEndPos, ease);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          if (rawT >= 1) this.beginLiftPhase('close_doors', 0.72);
+        } else if (this.liftRidePhase === 'close_doors') {
+          this.currentCabY = this.getFloorCabY(this.liftRideFromFloor);
+          this.currentDoorOpen = 1 - ease;
+          this.camera.position.copy(this.liftRideEndPos);
+          this.camera.quaternion.copy(this.liftRideEndQuat);
+          if (rawT >= 1) this.beginLiftPhase('ride_vertical', 2.8);
+        } else if (this.liftRidePhase === 'ride_vertical') {
+          const fromCab = this.getFloorCabY(this.liftRideFromFloor);
+          const toCab = this.getFloorCabY(this.liftRideToFloor);
+          this.currentCabY = THREE.MathUtils.lerp(fromCab, toCab, ease);
+          this.currentDoorOpen = 0;
+          this.camera.position.set(this.liftX, this.currentCabY + 1.65, this.liftZ);
+          const lookBase = this.computeLookYawPitch(
+            this.camera.position,
+            new THREE.Vector3(0, this.camera.position.y * 0.45 + 1.2, 0)
+          );
+          this.povTargetEuler.set(
+            THREE.MathUtils.clamp(lookBase.pitch + this.liftManualLookOffsetPitch, -1.15, 1.15),
+            lookBase.yaw + this.liftManualLookOffsetYaw,
+            0,
+            'YXZ'
+          );
+          this.camera.quaternion.setFromEuler(this.povTargetEuler);
+          if (rawT >= 1) {
+            this.povFloor = this.liftRideToFloor;
+            this.beginLiftPhase('open_doors', 0.85);
+          }
+        } else if (this.liftRidePhase === 'open_doors') {
+          this.currentCabY = this.getFloorCabY(this.liftRideToFloor);
+          this.currentDoorOpen = ease;
+          this.camera.position.copy(this.liftRideEndPos);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          if (rawT >= 1) this.beginLiftPhase('exit_lift', 1.1);
+        } else if (this.liftRidePhase === 'exit_lift') {
+          this.currentCabY = this.getFloorCabY(this.liftRideToFloor);
+          this.currentDoorOpen = 1 - Math.max(0, (rawT - 0.55) / 0.45);
+          this.camera.position.lerpVectors(this.liftRideStartPos, this.liftRideEndPos, ease);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          if (rawT >= 1) this.beginLiftPhase('to_vantage', 1.45);
+        } else if (this.liftRidePhase === 'to_vantage') {
+          this.currentCabY = this.getFloorCabY(this.liftRideToFloor);
+          this.currentDoorOpen = 0;
+          this.camera.position.lerpVectors(this.liftRideStartPos, this.liftRideEndPos, ease);
+          this.camera.quaternion.slerpQuaternions(this.liftRideStartQuat, this.liftRideEndQuat, ease);
+          if (rawT >= 1) {
+            this.liftRidePhase = 'idle';
+            this.liftCustomTarget = null;
+            this.povPos.copy(this.liftRideEndPos);
+            this.emitFloorPov();
+          }
+        }
+      } else {
+        // Free look & constrained floor walk inside L1 or L2
+        const moveSpeed = 5.4 * dt;
+        if (
+          !this.povOverlayOpen &&
+          (this.keys.has('KeyW') ||
+            this.keys.has('ArrowUp') ||
+            this.keys.has('KeyS') ||
+            this.keys.has('ArrowDown') ||
+            this.keys.has('KeyA') ||
+            this.keys.has('ArrowLeft') ||
+            this.keys.has('KeyD') ||
+            this.keys.has('ArrowRight'))
+        ) {
+          // Pressing WASD while seated smoothly stands up from the chair first
+          if (this.povSeated) {
+            this.povSeated = false;
+            this.povSeatChairId = null;
+            this.povSeatLabel = null;
+            this.emitFloorPov();
+          }
+          this.povTargetEuler.set(0, this.povYaw, 0, 'YXZ');
+          _fwd.set(0, 0, -1).applyEuler(this.povTargetEuler).normalize();
+          _right.crossVectors(_fwd, _up).normalize();
+          const dz =
+            (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+            (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+          const dx =
+            (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+            (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+          const nextX = this.povPos.x + (_fwd.x * dz + _right.x * dx) * moveSpeed;
+          const nextZ = this.povPos.z + (_fwd.z * dz + _right.z * dx) * moveSpeed;
+
+          if (this.povFloor === 1) {
+            this.povPos.x = THREE.MathUtils.clamp(nextX, -HALL_W / 2 + 1.0, HALL_W / 2 - 1.0);
+            this.povPos.z = THREE.MathUtils.clamp(nextZ, -HALL_D / 2 + 1.2, HALL_D / 2 - 1.2);
+          } else {
+            // Smooth axis-sliding bounds along the U-shaped mezzanine oak deck
+            if (this.isInsideMezzanineWalk(nextX, this.povPos.z)) {
+              this.povPos.x = nextX;
+            }
+            if (this.isInsideMezzanineWalk(this.povPos.x, nextZ)) {
+              this.povPos.z = nextZ;
+            }
+          }
+          this.povPos.y = this.getFloorEyeY(this.povFloor);
+        }
+
+        this.povTargetEuler.set(this.povPitch, this.povYaw, 0, 'YXZ');
+        this.povTargetQuat.setFromEuler(this.povTargetEuler);
+
+        if (this.povTransitioning) {
+          const k = 1 - Math.exp(-5.0 * dt);
+          this.camera.position.lerp(this.povPos, k);
+          this.camera.quaternion.slerp(this.povTargetQuat, k);
+          if (
+            this.camera.position.distanceTo(this.povPos) < 0.05 &&
+            this.camera.quaternion.angleTo(this.povTargetQuat) < 0.015
+          ) {
+            this.camera.position.copy(this.povPos);
+            this.camera.quaternion.copy(this.povTargetQuat);
+            this.povTransitioning = false;
+          }
+        } else {
+          this.camera.position.copy(this.povPos);
+          this.camera.quaternion.copy(this.povTargetQuat);
+        }
+      }
+    } else if (this.tourActive) {
+      // Cinematic Tour mode (C)
       this.tourAngle += dt * 0.24;
       const rx = Math.sin(this.tourAngle) * 11.5;
       const rz = Math.cos(this.tourAngle) * 9.8 + 1.0;
@@ -2068,22 +2854,24 @@ export class VaforSceneManager {
       }
     }
 
-    // Smooth WASD movement along Mezzanine/Floor
-    const moveSpeed = 7.5 * dt;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
-      this.camera.getWorldDirection(_fwd);
-      _fwd.y = 0;
-      _fwd.normalize();
-      _right.crossVectors(_fwd, _up).normalize();
-      const dz = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-      const dx = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-      this.camera.position.addScaledVector(_fwd, dz * moveSpeed);
-      this.camera.position.addScaledVector(_right, dx * moveSpeed);
-      this.controls.target.addScaledVector(_fwd, dz * moveSpeed);
-      this.controls.target.addScaledVector(_right, dx * moveSpeed);
-      // Keep inside hall
-      this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -HALL_W / 2 + 1.2, HALL_W / 2 - 1.2);
-      this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -HALL_D / 2 + 1.2, HALL_D / 2 - 1.2);
+    // Smooth WASD movement along Mezzanine/Floor when not in POV
+    if (!this.povActive) {
+      const moveSpeed = 7.5 * dt;
+      if (this.keys.has('KeyW') || this.keys.has('ArrowUp') || this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.keys.has('KeyD') || this.keys.has('ArrowRight')) {
+        this.camera.getWorldDirection(_fwd);
+        _fwd.y = 0;
+        _fwd.normalize();
+        _right.crossVectors(_fwd, _up).normalize();
+        const dz = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+        const dx = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+        this.camera.position.addScaledVector(_fwd, dz * moveSpeed);
+        this.camera.position.addScaledVector(_right, dx * moveSpeed);
+        this.controls.target.addScaledVector(_fwd, dz * moveSpeed);
+        this.controls.target.addScaledVector(_right, dx * moveSpeed);
+        // Keep inside hall
+        this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -HALL_W / 2 + 1.2, HALL_W / 2 - 1.2);
+        this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -HALL_D / 2 + 1.2, HALL_D / 2 - 1.2);
+      }
     }
 
     // Wave Sang Saka Merah Putih flag gently
@@ -2158,23 +2946,33 @@ export class VaforSceneManager {
 
     // Animate panoramic L1 <-> L2 lift cabin, sliding doors & hoisting cable
     if (this.liftCabin && this.liftDoorLeft && this.liftDoorRight && this.liftCable) {
-      const cycle = this.clockElapsed % 12.0;
-      let travelT = 0;
-      let doorOpen = 0;
-      if (cycle < 2.2) {
-        travelT = 0;
-        doorOpen = Math.sin((cycle / 2.2) * Math.PI);
-      } else if (cycle < 6.0) {
-        const u = (cycle - 2.2) / 3.8;
-        travelT = 0.5 - 0.5 * Math.cos(u * Math.PI);
-      } else if (cycle < 8.2) {
-        travelT = 1;
-        doorOpen = Math.sin(((cycle - 6.0) / 2.2) * Math.PI);
-      } else {
-        const u = (cycle - 8.2) / 3.8;
-        travelT = 0.5 + 0.5 * Math.cos(u * Math.PI);
+      let cabY = this.currentCabY;
+      let doorOpen = this.currentDoorOpen;
+
+      if (this.liftRidePhase === 'idle') {
+        const cycle = this.clockElapsed % 12.0;
+        let travelT = 0;
+        doorOpen = 0;
+        if (cycle < 2.2) {
+          travelT = 0;
+          doorOpen = Math.sin((cycle / 2.2) * Math.PI);
+        } else if (cycle < 6.0) {
+          const u = (cycle - 2.2) / 3.8;
+          travelT = 0.5 - 0.5 * Math.cos(u * Math.PI);
+        } else if (cycle < 8.2) {
+          travelT = 1;
+          doorOpen = Math.sin(((cycle - 6.0) / 2.2) * Math.PI);
+        } else {
+          const u = (cycle - 8.2) / 3.8;
+          travelT = 0.5 + 0.5 * Math.cos(u * Math.PI);
+        }
+        this.ambientCabY = travelT * (MEZZ_Y - 0.14);
+        this.ambientDoorOpen = doorOpen;
+        cabY = this.ambientCabY;
+        this.currentCabY = cabY;
+        this.currentDoorOpen = doorOpen;
       }
-      const cabY = travelT * (MEZZ_Y - 0.14);
+
       this.liftCabin.position.y = cabY;
 
       const halfDoorBase = 0.455;
@@ -2192,7 +2990,9 @@ export class VaforSceneManager {
       this.liftCable.position.y = cableBot + cableLen / 2;
     }
 
-    this.controls.update();
+    if (!this.povActive) {
+      this.controls.update();
+    }
   }
 
   private afterDraw(cb: () => void): void {

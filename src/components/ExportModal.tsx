@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileJson, FileText, Film, Music, RotateCcw, Square, Upload, X } from 'lucide-react';
+import { Download, FileJson, FileText, Film, Music, Pause, Play, RotateCcw, Square, Trash2, Upload, X } from 'lucide-react';
 import { decodeAudioPeaks } from '../lib/metronome';
+import { formatAudioTime, musicPlayer, type MusicPlayerState } from '../lib/musicPlayer';
 import { exportDotBookPDF, exportFormationSheetsPDF } from '../lib/pdfExport';
 import { useFieldStore, useFormationStore } from '../store/useVaforStore';
 
@@ -33,9 +34,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onRecor
   const members = useFormationStore((s) => s.members);
   const sets = useFormationStore((s) => s.sets);
   const activeSetIndex = useFormationStore((s) => s.activeSetIndex);
+  const musicUrl = useFormationStore((s) => s.musicUrl);
   const musicName = useFormationStore((s) => s.musicName);
   const musicPeaks = useFormationStore((s) => s.musicPeaks);
   const setMusicTrack = useFormationStore((s) => s.setMusicTrack);
+  const setToast = useFormationStore((s) => s.setToast);
   const exportProjectJSON = useFormationStore((s) => s.exportProjectJSON);
   const importProjectJSON = useFormationStore((s) => s.importProjectJSON);
   const resetDemoProject = useFormationStore((s) => s.resetDemoProject);
@@ -47,7 +50,12 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onRecor
   const [recPct, setRecPct] = useState(0);
   const [recElapsedMs, setRecElapsedMs] = useState(0);
   const [recError, setRecError] = useState<string | null>(null);
+  const [playerState, setPlayerState] = useState<MusicPlayerState>(() => musicPlayer.getState());
   const abortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return musicPlayer.subscribe((next) => setPlayerState(next));
+  }, []);
 
   useEffect(() => {
     if (open) {
@@ -137,13 +145,45 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onRecor
 
   const handleMusicUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    try {
-      const { peaks, url } = await decodeAudioPeaks(file, 96);
+
+    const url = URL.createObjectURL(file);
+    const placeholderPeaks = Array.from({ length: 96 }, (_, i) =>
+      Math.min(0.9, 0.25 + 0.35 * Math.abs(Math.sin(i * 0.45)))
+    );
+    setMusicTrack(url, file.name, placeholderPeaks);
+
+    const store = useFormationStore.getState();
+    const playPromise = musicPlayer.loadAndPlay(url, {
+      loop: store.preferences.loopPlayback,
+      playbackRate: store.playbackSpeed,
+    });
+
+    const [{ peaks }, started] = await Promise.all([
+      decodeAudioPeaks(file, 96, url),
+      playPromise,
+    ]);
+    if (useFormationStore.getState().musicUrl === url) {
       setMusicTrack(url, file.name, peaks);
-    } catch {
-      // Ignore unsupported audio codec
     }
+    if (started) {
+      setToast(`Memutar lagu: ${file.name}`);
+    }
+  };
+
+  const handleMusicSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!musicUrl || playerState.duration <= 0) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    musicPlayer.seek(ratio * playerState.duration);
+  };
+
+  const handleRemoveMusic = () => {
+    musicPlayer.clear();
+    setMusicTrack(null, null, []);
+    setToast('Musik iringan dihapus.');
   };
 
   return (
@@ -321,25 +361,76 @@ export const ExportModal: React.FC<ExportModalProps> = ({ open, onClose, onRecor
                 Music Mode &amp; Waveform (F-4.3)
               </div>
               <label className="px-3 py-1 bg-slate-800 hover:bg-slate-700 rounded cursor-pointer font-medium">
-                Impor Audio MP3/WAV
-                <input type="file" accept="audio/*" onChange={handleMusicUpload} className="hidden" />
+                {musicName ? 'Ganti Audio MP3/WAV' : 'Impor Audio MP3/WAV'}
+                <input
+                  type="file"
+                  accept="audio/*,.mp3,.wav,.m4a,.ogg,.aac,.flac"
+                  onChange={handleMusicUpload}
+                  className="hidden"
+                />
               </label>
             </div>
+            {playerState.error && (
+              <div className="px-2.5 py-1.5 rounded bg-red-950/70 border border-red-500/40 text-[11px] text-red-200">
+                {playerState.error}
+              </div>
+            )}
             {musicName ? (
               <div className="space-y-2">
-                <div className="text-[11px] text-emerald-400">Terpasang: {musicName}</div>
-                <div className="h-10 flex items-end gap-0.5 bg-slate-950 p-1.5 rounded">
-                  {musicPeaks.map((pk, idx) => (
-                    <div
-                      key={idx}
-                      className="flex-1 bg-sky-500/80 rounded-sm"
-                      style={{ height: `${Math.max(8, Math.round(pk * 100))}%` }}
-                    />
-                  ))}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[11px] text-sky-300 truncate font-medium">
+                    {playerState.isPlaying ? 'Memutar: ' : 'Terpasang: '}
+                    {musicName}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-mono-tabular text-slate-400">
+                      {formatAudioTime(playerState.currentTime)} / {formatAudioTime(playerState.duration)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void musicPlayer.togglePlay()}
+                      className="p-1 rounded bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#082F49] cursor-pointer"
+                      title={playerState.isPlaying ? 'Jeda lagu' : 'Putar lagu'}
+                    >
+                      {playerState.isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemoveMusic}
+                      className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-red-400 cursor-pointer"
+                      title="Hapus lagu"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+                <div
+                  onClick={handleMusicSeek}
+                  className="h-10 flex items-end gap-0.5 bg-slate-950 p-1.5 rounded cursor-pointer"
+                  title="Klik untuk melompat ke posisi lagu"
+                >
+                  {musicPeaks.map((pk, idx) => {
+                    const ratio =
+                      playerState.duration > 0
+                        ? Math.max(0, Math.min(1, playerState.currentTime / playerState.duration))
+                        : 0;
+                    const isPlayed = ratio > 0 && (idx + 0.5) / Math.max(1, musicPeaks.length) <= ratio;
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex-1 rounded-sm transition-colors ${
+                          isPlayed ? 'bg-[#38BDF8]' : 'bg-slate-700/90'
+                        }`}
+                        style={{ height: `${Math.max(8, Math.round(pk * 100))}%` }}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             ) : (
-              <p className="text-[11px] text-slate-400">Unggah musik iringan untuk melihat gelombang suara sinkronisasi ketukan.</p>
+              <p className="text-[11px] text-slate-400">
+                Unggah musik iringan untuk langsung memutar dan melihat gelombang suara sinkronisasi ketukan.
+              </p>
             )}
           </div>
 

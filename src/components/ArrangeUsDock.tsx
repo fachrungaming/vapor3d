@@ -15,6 +15,8 @@ import {
   Minimize2,
   Minus,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pause,
   Play,
   Plus,
@@ -107,6 +109,8 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
   const [commentText, setCommentText] = useState('');
   const [dragSetIdx, setDragSetIdx] = useState<number | null>(null);
   const [hitEditorSetId, setHitEditorSetId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [hoveredTool, setHoveredTool] = useState<{ label: string; beta?: boolean; top: number } | null>(null);
   const [listening, setListening] = useState(false);
 
   // Camera Store
@@ -252,16 +256,158 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
   const issueCount = audit ? audit.collisions.length + audit.boundaryIssues.length + audit.stepIssues.length : 0;
 
   return (
-    <div
-      className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[min(1080px,96vw)] flex flex-col items-center transition-transform duration-200 ${
-        controlsHidden ? 'translate-y-[calc(100%-26px)]' : 'translate-y-0'
-      }`}
-    >
-      {/* Contextual Module Drawer (Opens cleanly above Bottom Toolbar when any of 10 tools is active) */}
+    <>
+      {/* ─── Left Floating Glassy Vertical Sidebar (Blue · White · Purple) ─── */}
+      <aside
+        aria-label="Sidebar Alat Vafor3d"
+        className={`fixed left-3 top-[72px] bottom-[106px] z-30 flex flex-col rounded-2xl vafor-glass-sidebar transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          sidebarCollapsed ? 'w-[68px]' : 'w-[208px]'
+        } ${
+          controlsHidden
+            ? '-translate-x-[calc(100%+24px)] opacity-0 pointer-events-none'
+            : 'translate-x-0 opacity-100'
+        }`}
+      >
+        {/* Subtle crystalline top shimmer streak */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-white/75 to-transparent"
+        />
+
+        {/* Sidebar Header */}
+        <div
+          className={`flex items-center px-3 py-2.5 border-b border-white/12 shrink-0 ${
+            sidebarCollapsed ? 'justify-center' : 'justify-between'
+          }`}
+        >
+          {!sidebarCollapsed && (
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-gradient-to-br from-white via-sky-300 to-violet-400 shadow-[0_0_10px_#38BDF8]" />
+              <span className="text-[10px] font-semibold tracking-[0.2em] uppercase bg-gradient-to-r from-white via-sky-200 to-violet-200 bg-clip-text text-transparent truncate">
+                Vafor Tools
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setSidebarCollapsed((c) => !c)}
+            className="p-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.14] border border-white/12 text-sky-100 hover:text-white transition-all duration-200 cursor-pointer"
+            title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-3.5 h-3.5" />
+            ) : (
+              <PanelLeftClose className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+
+        {/* 10 Premium Interactive Glassy Tool Items */}
+        <nav
+          className="flex-1 overflow-y-auto px-2 py-2.5 space-y-1"
+          onMouseLeave={() => setHoveredTool(null)}
+        >
+          {TOOLBAR_ITEMS.map((item) => {
+            const Icon = item.icon;
+            const active = activeTool === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => toggleTool(item.key)}
+                onMouseEnter={(e) => {
+                  if (!sidebarCollapsed) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setHoveredTool({
+                    label: item.label,
+                    beta: item.beta,
+                    top: rect.top + rect.height / 2,
+                  });
+                }}
+                className={`group relative w-full flex items-center rounded-xl border text-left cursor-pointer vafor-glass-btn ${
+                  sidebarCollapsed ? 'justify-center px-1.5 py-2' : 'gap-2.5 px-2.5 py-2'
+                } ${
+                  active
+                    ? 'vafor-glass-btn-active text-white'
+                    : 'bg-transparent border-transparent text-indigo-100/85 hover:text-white'
+                }`}
+              >
+                {/* Left glowing vertical pill accent when active */}
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0 top-1/2 -translate-y-1/2 w-[3px] rounded-full bg-gradient-to-b from-white via-sky-300 to-violet-400 shadow-[0_0_10px_rgba(56,189,248,0.8)] transition-all duration-200 ${
+                    active ? 'h-6 opacity-100' : 'h-0 opacity-0 group-hover:h-3 group-hover:opacity-60'
+                  }`}
+                />
+
+                {/* Luminous icon glass tile */}
+                <span
+                  className={`relative flex items-center justify-center w-8 h-8 rounded-lg border shrink-0 transition-all duration-200 ${
+                    active
+                      ? 'bg-gradient-to-br from-sky-400/30 via-white/15 to-violet-500/35 border-white/40 shadow-[0_0_14px_rgba(139,92,246,0.45)]'
+                      : 'bg-white/[0.05] border-white/[0.10] group-hover:bg-white/[0.12] group-hover:border-sky-200/35'
+                  }`}
+                >
+                  <Icon
+                    active={active}
+                    className="w-6 h-6 shrink-0 transition-transform duration-200 group-hover:scale-105"
+                  />
+                  {item.beta && sidebarCollapsed && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-gradient-to-r from-sky-300 to-violet-400 border border-[#161b36] shadow-[0_0_8px_#a78bfa]"
+                    />
+                  )}
+                </span>
+
+                {!sidebarCollapsed && (
+                  <span className="flex-1 flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="text-[12px] font-medium truncate leading-tight">
+                      {item.label}
+                    </span>
+                    {item.beta && (
+                      <span className="shrink-0 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-wider leading-none rounded-full bg-gradient-to-r from-sky-400/25 to-violet-500/35 text-sky-100 border border-sky-200/45 shadow-[0_0_10px_rgba(139,92,246,0.32)]">
+                        Beta
+                      </span>
+                    )}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Bottom luminous accent hairline */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none mx-3 mb-2.5 h-[2px] rounded-full bg-gradient-to-r from-sky-400/60 via-white/50 to-violet-400/60 opacity-70"
+        />
+      </aside>
+
+      {/* Unclipped glassy tooltip when sidebar is collapsed */}
+      {!controlsHidden && sidebarCollapsed && hoveredTool && (
+        <div
+          style={{ top: hoveredTool.top }}
+          className="pointer-events-none fixed left-[92px] -translate-y-1/2 z-50 whitespace-nowrap px-3 py-1.5 rounded-xl vafor-glass-panel text-[11px] font-medium text-white"
+        >
+          {hoveredTool.label}
+          {hoveredTool.beta && (
+            <span className="ml-1.5 px-1.5 py-[1px] rounded-full bg-violet-500/30 border border-sky-200/40 text-[9px] uppercase text-sky-100">
+              Beta
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* ─── Contextual Glassy Flyout Drawer (Beside Sidebar) ─── */}
       {!controlsHidden && activeTool && currSet && (
-        <div className="w-full max-w-[920px] mb-2 bg-slate-950/96 border border-slate-700 rounded-lg shadow-2xl overflow-hidden text-xs text-slate-100">
-          <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between bg-slate-900/70">
-            <span className="font-display text-base font-bold tracking-wide text-white">
+        <div
+          className={`fixed top-[72px] z-30 w-[min(360px,calc(100vw-110px))] max-h-[calc(100vh-192px)] rounded-2xl vafor-glass-panel overflow-hidden flex flex-col text-xs text-slate-100 transition-all duration-300 ${
+            sidebarCollapsed ? 'left-[92px]' : 'left-[232px]'
+          }`}
+        >
+          <div className="px-4 py-2.5 border-b border-white/12 flex items-center justify-between bg-gradient-to-r from-sky-400/12 via-white/[0.04] to-violet-500/14 shrink-0">
+            <span className="font-display text-base font-bold tracking-wide bg-gradient-to-r from-white via-sky-100 to-violet-200 bg-clip-text text-transparent">
               {activeTool === 'dancers' && `Dancers · Daftar Peserta (${members.length})`}
               {activeTool === 'positions' && 'Positions · Koordinat, Presets & Alignment'}
               {activeTool === 'actions' && 'Formation actions · Transisi, Grup & Audit'}
@@ -276,14 +422,14 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
             <button
               type="button"
               onClick={() => setActiveTool(null)}
-              className="p-1 text-slate-400 hover:text-white cursor-pointer"
+              className="p-1 rounded-lg hover:bg-white/12 text-sky-100/80 hover:text-white transition-colors cursor-pointer"
               title="Tutup panel"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="p-4 max-h-60 overflow-y-auto">
+          <div className="p-4 flex-1 overflow-y-auto">
             {/* 1. DANCERS (Flat Neutral RosterModule) */}
             {activeTool === 'dancers' && (
               <div className="space-y-3">
@@ -311,7 +457,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                   <button
                     type="button"
                     onClick={onOpenNewFormation}
-                    className="px-2.5 py-1.5 bg-[#FF2E63] hover:bg-[#e11d52] rounded font-semibold text-white cursor-pointer"
+                    className="px-2.5 py-1.5 bg-[#38BDF8] hover:bg-[#7DD3FC] rounded font-semibold text-[#082F49] cursor-pointer"
                   >
                     + Formasi Baru
                   </button>
@@ -352,7 +498,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                       setNewLabel('');
                       setNewGroup('');
                     }}
-                    className="px-3 py-1 bg-[#FF2E63] hover:bg-[#e11d52] rounded font-semibold text-white cursor-pointer"
+                    className="px-3 py-1 bg-[#38BDF8] hover:bg-[#7DD3FC] rounded font-semibold text-[#082F49] cursor-pointer"
                   >
                     + Tambah
                   </button>
@@ -473,7 +619,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                           type="button"
                           onClick={() => updatePose(currSet.id, primaryMember.id, { facing: deg })}
                           className={`py-1 rounded font-mono-tabular cursor-pointer ${
-                            primaryPose.facing === deg ? 'bg-[#FF2E63] text-white' : 'bg-neutral-900 border border-neutral-700 text-neutral-300'
+                            primaryPose.facing === deg ? 'bg-[#38BDF8] text-[#082F49] font-semibold' : 'bg-neutral-900 border border-neutral-700 text-neutral-300'
                           }`}
                         >
                           {deg}°
@@ -484,10 +630,10 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                   <div className="space-y-1 pt-1.5 border-t border-white/10">
                     <div className="text-[10px] text-neutral-400 font-semibold">Perintah PBB (Relatif Hadap)</div>
                     <div className="grid grid-cols-4 gap-1 text-[10px]">
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#FF2E63] border border-neutral-700 cursor-pointer">Depan</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#FF2E63] border border-neutral-700 cursor-pointer">Blk</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#FF2E63] border border-neutral-700 cursor-pointer">Kiri</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#FF2E63] border border-neutral-700 cursor-pointer">Kanan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Depan</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Blk</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kiri</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: 1 })} className="py-1 rounded bg-neutral-900 hover:bg-[#38BDF8] hover:text-[#082F49] border border-neutral-700 cursor-pointer">Kanan</button>
                     </div>
                     <div className="grid grid-cols-3 gap-1 text-[10px]">
                       <button type="button" onClick={() => applyStepCommand({ type: 'FACE_LEFT' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">H.Kiri</button>
@@ -495,7 +641,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                       <button type="button" onClick={() => applyStepCommand({ type: 'BALIK_KANAN' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">Balik</button>
                       <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KIRI' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kiri</button>
                       <button type="button" onClick={() => applyStepCommand({ type: 'FACE_SERONG_KANAN' })} className="py-1 rounded bg-neutral-900 hover:bg-neutral-800 border border-neutral-700 cursor-pointer">S.Kanan</button>
-                      <button type="button" onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: currSet.counts })} className="py-1 rounded bg-[#FF2E63]/20 hover:bg-[#FF2E63] border border-[#FF2E63]/60 text-[#FF2E63] hover:text-white font-semibold cursor-pointer">JDT</button>
+                      <button type="button" onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: currSet.counts })} className="py-1 rounded bg-[#38BDF8]/20 hover:bg-[#38BDF8] border border-[#38BDF8]/60 text-[#7DD3FC] hover:text-[#082F49] font-semibold cursor-pointer">JDT</button>
                     </div>
                   </div>
                 </div>
@@ -925,7 +1071,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                   >
                     <option value="custom">Warna Kustom per Peserta</option>
                     <option value="group">Berdasarkan Tag Grup</option>
-                    <option value="uniform">Seragam (#FF2E63)</option>
+                    <option value="uniform">Seragam (#38BDF8)</option>
                   </select>
                 </label>
                 <div className="space-y-2">
@@ -1027,16 +1173,22 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
         </div>
       )}
 
-      {/* Collapse Handle */}
-      <button
-        type="button"
-        onClick={toggleControlsHidden}
-        className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-t-md bg-slate-950/94 border border-b-0 border-slate-700/80 text-[10px] font-medium text-slate-300 hover:text-white cursor-pointer"
-        title="Sembunyikan/Tampilkan Toolbar (H)"
+      {/* ─── Bottom Center Compact Glassy Timeline Dock ─── */}
+      <div
+        className={`fixed bottom-3 left-1/2 -translate-x-1/2 z-30 w-[min(920px,94vw)] flex flex-col items-center transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          controlsHidden ? 'translate-y-[calc(100%-26px)]' : 'translate-y-0'
+        }`}
       >
-        {controlsHidden ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-        {controlsHidden ? 'Tampilkan Toolbar (H)' : 'Sembunyikan (H)'}
-      </button>
+        {/* Collapse Handle */}
+        <button
+          type="button"
+          onClick={toggleControlsHidden}
+          className="inline-flex items-center gap-1.5 px-3.5 py-0.5 rounded-t-xl vafor-glass-dock border-b-0 text-[10px] font-medium text-sky-100 hover:text-white cursor-pointer"
+          title="Sembunyikan/Tampilkan Sidebar & Timeline (H)"
+        >
+          {controlsHidden ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+          {controlsHidden ? 'Tampilkan Toolbar (H)' : 'Sembunyikan (H)'}
+        </button>
 
       {/* Hit Count Editor Popover (opens above timeline dock when clicking Hit button) */}
       {!controlsHidden && hitEditorSetId && (() => {
@@ -1049,12 +1201,12 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
           updateSetMeta(targetSet.id, { counts: clamped });
         };
         return (
-          <div className="mb-2 px-3.5 py-2.5 rounded-xl bg-[#191919]/97 border border-[#FF2E63]/50 shadow-2xl text-xs text-neutral-100 flex flex-wrap items-center gap-3">
+          <div className="mb-2 px-3.5 py-2.5 rounded-xl bg-[#191919]/97 border border-[#38BDF8]/50 shadow-2xl text-xs text-neutral-100 flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-white">
                 Step {targetIdx + 1}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#FF2E63]/20 border border-[#FF2E63]/40 text-[#FF2E63] font-mono-tabular text-[10px]">
+              <span className="px-2 py-0.5 rounded-full bg-[#38BDF8]/20 border border-[#38BDF8]/40 text-[#7DD3FC] font-mono-tabular text-[10px]">
                 {targetRange?.label ?? `${targetSet.counts} hit`}
               </span>
             </div>
@@ -1095,7 +1247,7 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                   onClick={() => applyCount(presetVal)}
                   className={`px-2 py-1 rounded-md font-mono-tabular text-[11px] cursor-pointer border transition-colors ${
                     targetSet.counts === presetVal
-                      ? 'bg-[#FF2E63] border-[#FF2E63] text-white font-semibold'
+                      ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49] font-semibold'
                       : 'bg-neutral-900 border-white/10 text-neutral-300 hover:text-white hover:border-white/25'
                   }`}
                 >
@@ -1116,14 +1268,14 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
         );
       })()}
 
-      {/* Main Dock Frame: Timeline Strip + 10-Control Bottom Toolbar */}
-      <div className="w-full bg-[#191919]/96 border border-white/10 rounded-xl shadow-2xl overflow-hidden text-neutral-100">
-        {/* Timeline Row: Play + Undo/Redo + Rose Keyframe Step Tabs (Hit Ranges) + Scrubber */}
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-white/8 text-[11px]">
+      {/* Main Dock Frame: Compact Glassy Timeline Strip */}
+      <div className="w-full vafor-glass-dock rounded-2xl overflow-hidden text-neutral-100">
+        {/* Timeline Row: Play + Undo/Redo + Luminous Blue-Purple Keyframe Step Tabs + Scrubber */}
+        <div className="flex items-center gap-2 px-3 py-2 text-[11px]">
           <button
             type="button"
             onClick={togglePlay}
-            className="p-1.5 rounded-full bg-[#FF2E63] hover:bg-[#e11d52] text-white cursor-pointer shrink-0"
+            className="p-1.5 rounded-full bg-gradient-to-br from-sky-300 via-sky-400 to-violet-500 hover:from-white hover:to-violet-400 text-[#082F49] shadow-[0_0_14px_rgba(56,189,248,0.45)] cursor-pointer shrink-0 transition-all duration-200"
             title="Putar / Jeda (Spasi)"
           >
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
@@ -1169,8 +1321,8 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                   onClick={() => setActiveSetIndex(idx)}
                   className={`inline-flex items-center gap-1.5 pl-3.5 pr-1.5 py-1 rounded-full whitespace-nowrap shrink-0 cursor-pointer transition-colors border text-xs ${
                     active
-                      ? 'bg-[#FF2E63] border-[#FF2E63] text-white font-semibold shadow-sm'
-                      : 'bg-[#6E243C]/70 border-[#FF2E63]/20 text-rose-100/85 hover:bg-[#822a47] hover:text-white'
+                      ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49] font-semibold shadow-sm'
+                      : 'bg-[#0C4A6E]/75 border-[#38BDF8]/25 text-sky-100/90 hover:bg-[#0369A1] hover:text-white'
                   }`}
                   title={`${st.name} · Klik untuk edit step · Seret untuk urutkan ulang`}
                 >
@@ -1184,10 +1336,10 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                     }}
                     className={`px-2 py-0.5 rounded-full font-mono-tabular text-[10px] font-semibold cursor-pointer transition-colors border ${
                       editingHit
-                        ? 'bg-white text-[#FF2E63] border-white'
+                        ? 'bg-white text-[#0284C7] border-white'
                         : active
-                        ? 'bg-black/22 hover:bg-black/35 text-white border-white/25'
-                        : 'bg-black/25 hover:bg-black/40 text-rose-100 border-white/10'
+                        ? 'bg-[#082F49]/18 hover:bg-[#082F49]/28 text-[#082F49] border-[#082F49]/25'
+                        : 'bg-black/25 hover:bg-black/40 text-sky-100 border-white/10'
                     }`}
                     title="Klik untuk mengatur jumlah hitungan"
                   >
@@ -1199,10 +1351,10 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
             <button
               type="button"
               onClick={() => addSet(activeSetIndex)}
-              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-transparent hover:bg-[#FF2E63]/15 border border-[#FF2E63]/80 text-white whitespace-nowrap shrink-0 cursor-pointer text-xs font-medium"
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-transparent hover:bg-[#38BDF8]/15 border border-[#38BDF8]/80 text-white whitespace-nowrap shrink-0 cursor-pointer text-xs font-medium"
               title="Duplikasi step aktif sebagai keyframe baru"
             >
-              <Plus className="w-3.5 h-3.5 text-[#FF2E63]" /> Add step
+              <Plus className="w-3.5 h-3.5 text-[#38BDF8]" /> Add step
             </button>
           </div>
 
@@ -1225,40 +1377,8 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
             </span>
           </div>
         </div>
-
-        {/* 10-Control Bottom Toolbar (Custom Duotone Reference Icons) */}
-        <div className="grid grid-cols-5 sm:grid-cols-10 bg-[#232428]/95">
-          {TOOLBAR_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = activeTool === item.key;
-            return (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => toggleTool(item.key)}
-                className={`group relative flex flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10.5px] font-medium cursor-pointer transition-colors ${
-                  active ? 'bg-white/10 text-white' : 'text-neutral-300/90 hover:bg-white/5 hover:text-white'
-                }`}
-              >
-                <div className="relative flex items-center justify-center h-7">
-                  <Icon
-                    active={active}
-                    className="w-7 h-7 shrink-0 transition-transform duration-150 group-hover:scale-105"
-                  />
-                  {item.beta && (
-                    <span className="absolute -top-1 -right-5 px-1.5 py-[1px] text-[7.5px] font-bold uppercase tracking-wide leading-none rounded-full bg-[#361B24] text-[#FF85A1] border border-[#FF5A7E]">
-                      Beta
-                    </span>
-                  )}
-                </div>
-                <span className="truncate max-w-full leading-none text-center">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
       </div>
-    </div>
+      </div>
+    </>
   );
 };

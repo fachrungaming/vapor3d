@@ -6,10 +6,10 @@ export interface FooterIconProps {
 }
 
 const getPalette = (active?: boolean) => ({
-  base: active ? '#FFFFFF' : '#E2E4E9',
-  accent: active ? '#FF2E63' : '#FF5A7E',
-  accentSoft: active ? 'rgba(255, 46, 99, 0.28)' : 'rgba(255, 90, 126, 0.18)',
-  cutout: '#1E1E21',
+  base: active ? '#FFFFFF' : '#E0E7FF',
+  accent: active ? '#C4B5FD' : '#7DD3FC',
+  accentSoft: active ? 'rgba(139, 92, 246, 0.34)' : 'rgba(56, 189, 248, 0.20)',
+  cutout: '#161B36',
 });
 
 /** 1. Dancers — two side-by-side walking figures (white + pink) */

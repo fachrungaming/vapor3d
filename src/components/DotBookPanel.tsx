@@ -170,7 +170,7 @@ export const DotBookPanel: React.FC = () => {
                 }}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-left cursor-pointer transition-colors ${
                   active
-                    ? 'bg-[#FF2E63]/18 border border-[#FF2E63]/50 text-white'
+                    ? 'bg-[#38BDF8]/18 border border-[#38BDF8]/50 text-white'
                     : 'border border-transparent hover:bg-white/5 text-slate-300'
                 }`}
               >
@@ -197,7 +197,7 @@ export const DotBookPanel: React.FC = () => {
         {!readOnlyViewer && (
           <form onSubmit={handleAddMember} className="p-3 border-t border-white/10 space-y-2 text-xs">
             <div className="font-semibold text-slate-300 flex items-center gap-1.5">
-              <UserPlus className="w-3.5 h-3.5 text-[#FF2E63]" /> Tambah Peserta
+              <UserPlus className="w-3.5 h-3.5 text-[#38BDF8]" /> Tambah Peserta
             </div>
             <div className="flex gap-1.5">
               <input
@@ -205,18 +205,18 @@ export const DotBookPanel: React.FC = () => {
                 placeholder={`Label (${members.length + 1})`}
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
-                className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#222222] border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#FF2E63]"
+                className="flex-1 min-w-0 px-2.5 py-1.5 bg-[#222222] border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
               />
               <input
                 type="text"
                 placeholder="Grup"
                 value={newGroup}
                 onChange={(e) => setNewGroup(e.target.value)}
-                className="w-20 px-2 py-1.5 bg-[#222222] border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#FF2E63]"
+                className="w-20 px-2 py-1.5 bg-[#222222] border border-white/15 rounded-md text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
               />
               <button
                 type="submit"
-                className="px-3 py-1.5 bg-[#FF2E63] hover:bg-[#ff4272] rounded-md font-semibold text-white cursor-pointer"
+                className="px-3 py-1.5 bg-[#38BDF8] hover:bg-[#7DD3FC] rounded-md font-semibold text-[#082F49] cursor-pointer"
                 title="Tambah peserta baru"
               >
                 +
@@ -274,7 +274,7 @@ export const DotBookPanel: React.FC = () => {
                 onClick={() => setActiveTab('kanvas2d')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#2A2A2A] hover:bg-[#353535] border border-white/10 rounded-md font-medium text-slate-100 cursor-pointer"
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-[#FF2E63]" />
+                <LayoutGrid className="w-3.5 h-3.5 text-[#38BDF8]" />
                 Kanvas 2D
               </button>
               <button
@@ -325,7 +325,7 @@ export const DotBookPanel: React.FC = () => {
                   addSet(sets.length - 1);
                   setEditorExpanded(true);
                 }}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-[#FF2E63]/50 bg-[#FF2E63]/15 hover:bg-[#FF2E63]/25 text-[#FF6B93] font-semibold cursor-pointer"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md border border-[#38BDF8]/50 bg-[#38BDF8]/15 hover:bg-[#38BDF8]/25 text-[#7DD3FC] font-semibold cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Add step
@@ -371,7 +371,7 @@ export const DotBookPanel: React.FC = () => {
                         }}
                         className={`cursor-pointer transition-colors ${
                           isActiveRow
-                            ? 'bg-[#FF2E63]/10 hover:bg-[#FF2E63]/14'
+                            ? 'bg-[#38BDF8]/10 hover:bg-[#38BDF8]/14'
                             : 'hover:bg-white/[0.04]'
                         }`}
                       >
@@ -379,7 +379,7 @@ export const DotBookPanel: React.FC = () => {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               className={`font-semibold ${
-                                isActiveRow ? 'text-[#FF6B93]' : 'text-white'
+                                isActiveRow ? 'text-[#7DD3FC]' : 'text-white'
                               }`}
                             >
                               {main}
@@ -390,7 +390,7 @@ export const DotBookPanel: React.FC = () => {
                               </span>
                             )}
                             {e.isInPlaceMarch && (
-                              <span className="px-1.5 py-0.5 rounded bg-[#FF2E63]/20 border border-[#FF2E63]/50 text-[#FF6B93] text-[10px] font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-[#38BDF8]/20 border border-[#38BDF8]/50 text-[#7DD3FC] text-[10px] font-bold">
                                 JDT
                               </span>
                             )}
@@ -418,7 +418,7 @@ export const DotBookPanel: React.FC = () => {
 
                         <td className="py-3 px-3 text-right font-mono-tabular align-top whitespace-nowrap">
                           {e.isInPlaceMarch ? (
-                            <span className="text-[#FF6B93] font-semibold">JDT ({e.counts}h)</span>
+                            <span className="text-[#7DD3FC] font-semibold">JDT ({e.counts}h)</span>
                           ) : e.setIndex === 1 ? (
                             <span className="text-slate-500">Awal</span>
                           ) : (
@@ -458,7 +458,7 @@ export const DotBookPanel: React.FC = () => {
                             <span
                               className={`inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium ${
                                 isOpen
-                                  ? 'bg-[#FF2E63] text-white'
+                                  ? 'bg-[#38BDF8] text-[#082F49] font-semibold'
                                   : 'bg-white/8 text-slate-300 hover:bg-white/15'
                               }`}
                             >
@@ -479,7 +479,7 @@ export const DotBookPanel: React.FC = () => {
                       {/* Expandable Inline Step Movement Editor */}
                       {isOpen && (
                         <tr className="bg-[#1A1A1A]">
-                          <td colSpan={7} className="p-4 border-t border-[#FF2E63]/30">
+                          <td colSpan={7} className="p-4 border-t border-[#38BDF8]/30">
                             <div className="space-y-4">
                               {/* Row 1: Target Scope + Hit Count + Step Type + Name + Delete */}
                               <div className="flex flex-wrap items-end justify-between gap-3 pb-3 border-b border-white/10">
@@ -495,7 +495,7 @@ export const DotBookPanel: React.FC = () => {
                                         onClick={() => setApplyScope('single')}
                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                                           applyScope === 'single'
-                                            ? 'bg-[#FF2E63] text-white'
+                                            ? 'bg-[#38BDF8] text-[#082F49] font-semibold'
                                             : 'text-slate-300 hover:text-white'
                                         }`}
                                       >
@@ -507,7 +507,7 @@ export const DotBookPanel: React.FC = () => {
                                         onClick={() => setApplyScope('all')}
                                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
                                           applyScope === 'all'
-                                            ? 'bg-[#FF2E63] text-white'
+                                            ? 'bg-[#38BDF8] text-[#082F49] font-semibold'
                                             : 'text-slate-300 hover:text-white'
                                         }`}
                                       >
@@ -541,7 +541,7 @@ export const DotBookPanel: React.FC = () => {
                                           const v = Math.max(1, Math.min(64, Number(ev.target.value) || 1));
                                           updateSetMeta(st.id, { counts: v });
                                         }}
-                                        className="w-12 h-7 text-center font-mono-tabular bg-[#121212] border border-white/15 rounded text-white focus:outline-none focus:border-[#FF2E63]"
+                                        className="w-12 h-7 text-center font-mono-tabular bg-[#121212] border border-white/15 rounded text-white focus:outline-none focus:border-[#38BDF8]"
                                       />
                                       <button
                                         type="button"
@@ -560,7 +560,7 @@ export const DotBookPanel: React.FC = () => {
                                             onClick={() => updateSetMeta(st.id, { counts: preset })}
                                             className={`px-2 py-1 rounded text-[10px] font-mono-tabular cursor-pointer border ${
                                               st.counts === preset
-                                                ? 'bg-[#FF2E63]/25 border-[#FF2E63] text-[#FF6B93]'
+                                                ? 'bg-[#38BDF8]/25 border-[#38BDF8] text-[#7DD3FC]'
                                                 : 'bg-[#121212] border-white/10 text-slate-400 hover:text-white'
                                             }`}
                                           >
@@ -583,7 +583,7 @@ export const DotBookPanel: React.FC = () => {
                                           stepType: ev.target.value as FormationSet['stepType'],
                                         })
                                       }
-                                      className="h-7 px-2 bg-[#121212] border border-white/15 rounded text-slate-200 focus:outline-none focus:border-[#FF2E63] cursor-pointer"
+                                      className="h-7 px-2 bg-[#121212] border border-white/15 rounded text-slate-200 focus:outline-none focus:border-[#38BDF8] cursor-pointer"
                                     >
                                       {STEP_TYPES.map((t) => (
                                         <option key={t} value={t}>
@@ -603,7 +603,7 @@ export const DotBookPanel: React.FC = () => {
                                       value={st.name}
                                       onChange={(ev) => updateSetMeta(st.id, { name: ev.target.value })}
                                       placeholder={`Step ${i + 1}`}
-                                      className="h-7 w-40 px-2 bg-[#121212] border border-white/15 rounded text-slate-100 focus:outline-none focus:border-[#FF2E63]"
+                                      className="h-7 w-40 px-2 bg-[#121212] border border-white/15 rounded text-slate-100 focus:outline-none focus:border-[#38BDF8]"
                                     />
                                   </div>
                                 </div>
@@ -645,7 +645,7 @@ export const DotBookPanel: React.FC = () => {
                                         onChange={(ev) =>
                                           setStepCount(clampStepCount(Number(ev.target.value)))
                                         }
-                                        className="w-12 h-6 text-center font-mono-tabular text-xs bg-[#1E1E1E] border border-white/15 rounded text-white focus:outline-none focus:border-[#FF2E63]"
+                                        className="w-12 h-6 text-center font-mono-tabular text-xs bg-[#1E1E1E] border border-white/15 rounded text-white focus:outline-none focus:border-[#38BDF8]"
                                       />
                                       <button
                                         type="button"
@@ -666,7 +666,7 @@ export const DotBookPanel: React.FC = () => {
                                       onClick={() =>
                                         handleCommand(i, { type: 'MOVE_FORWARD', steps: stepCount })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#FF2E63] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowUp className="w-3.5 h-3.5" />
                                       Depan
@@ -676,7 +676,7 @@ export const DotBookPanel: React.FC = () => {
                                       onClick={() =>
                                         handleCommand(i, { type: 'MOVE_BACKWARD', steps: stepCount })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#FF2E63] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowDown className="w-3.5 h-3.5" />
                                       Belakang
@@ -686,7 +686,7 @@ export const DotBookPanel: React.FC = () => {
                                       onClick={() =>
                                         handleCommand(i, { type: 'MOVE_LEFT', steps: stepCount })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#FF2E63] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowLeft className="w-3.5 h-3.5" />
                                       Kiri
@@ -696,7 +696,7 @@ export const DotBookPanel: React.FC = () => {
                                       onClick={() =>
                                         handleCommand(i, { type: 'MOVE_RIGHT', steps: stepCount })
                                       }
-                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#FF2E63] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
+                                      className="flex flex-col items-center justify-center gap-1 py-2 rounded-md bg-[#262626] hover:bg-[#38BDF8] hover:text-[#082F49] border border-white/10 text-slate-100 text-[11px] font-medium transition-colors cursor-pointer"
                                     >
                                       <ArrowRight className="w-3.5 h-3.5" />
                                       Kanan
@@ -770,8 +770,8 @@ export const DotBookPanel: React.FC = () => {
                                     }
                                     className={`w-full flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
                                       e.isInPlaceMarch
-                                        ? 'bg-[#FF2E63] border-[#FF2E63] text-white'
-                                        : 'bg-[#262626] hover:bg-[#FF2E63]/80 border-white/10 text-slate-100'
+                                        ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49] font-semibold'
+                                        : 'bg-[#262626] hover:bg-[#38BDF8]/80 border-white/10 text-slate-100'
                                     }`}
                                   >
                                     <Footprints className="w-4 h-4" />
@@ -791,7 +791,7 @@ export const DotBookPanel: React.FC = () => {
                                     value={st.command}
                                     onChange={(ev) => updateSetMeta(st.id, { command: ev.target.value })}
                                     placeholder="Tulis aba-aba atau catatan Step ini..."
-                                    className="w-full px-3 py-2 bg-[#121212] border border-white/15 rounded-md text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#FF2E63]"
+                                    className="w-full px-3 py-2 bg-[#121212] border border-white/15 rounded-md text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-[#38BDF8]"
                                   />
                                 </div>
 

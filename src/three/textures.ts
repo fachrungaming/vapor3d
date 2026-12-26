@@ -607,3 +607,562 @@ export function createLaptopScreenTexture(title: string, lines: string[], accent
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Procedural ASUS TUF Gaming A15 top keyboard deck texture
+ * matching front reference: brushed graphite deck, numpad keyboard with
+ * signature translucent-white WASD keys, dual-button touchpad,
+ * left Devil Fruit sticker + small white badge, and right TUF A15 / dts / Ryzen stickers.
+ */
+export function createTufKeyboardDeckTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 680;
+  const ctx = c.getContext('2d')!;
+
+  // Matte brushed graphite aluminum base
+  const bg = ctx.createLinearGradient(0, 0, 0, c.height);
+  bg.addColorStop(0, '#17191d');
+  bg.addColorStop(0.55, '#1d2026');
+  bg.addColorStop(1, '#16181c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Fine horizontal brushed grain
+  ctx.fillStyle = 'rgba(255,255,255,0.018)';
+  for (let y = 0; y < c.height; y += 3) {
+    ctx.fillRect(0, y, c.width, 1);
+  }
+
+  // Upper speaker / ventilation strip + status LED dots
+  ctx.fillStyle = '#0f1115';
+  ctx.fillRect(105, 58, 814, 34);
+  ctx.fillStyle = '#2a2f38';
+  for (let x = 114; x < 910; x += 10) {
+    for (let y = 63; y < 88; y += 7) {
+      ctx.fillRect(x, y, 6, 3);
+    }
+  }
+  // Tiny status LED dots on hinge lip center-left
+  ctx.fillStyle = '#e2e8f0';
+  for (let i = 0; i < 4; i++) {
+    ctx.fillRect(410 + i * 16, 26, 6, 4);
+  }
+  // Hexagonal power button on top-right
+  ctx.save();
+  ctx.translate(932, 68);
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i;
+    const px = Math.cos(a) * 14;
+    const py = Math.sin(a) * 12;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#262930';
+  ctx.fill();
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Keyboard well recess
+  ctx.fillStyle = '#0b0d10';
+  ctx.fillRect(62, 108, 900, 286);
+
+  // Full gaming keyboard layout with numpad on right
+  const keyX0 = 74;
+  const keyY0 = 120;
+  const rowH = 40;
+  const rowGap = 6;
+  const keyGap = 5;
+
+  const drawKey = (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    label = '',
+    isClear = false
+  ) => {
+    if (isClear) {
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(x + 2, y + 2, w - 4, h - 6);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      if (label) {
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '700 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + w / 2, y + h / 2);
+      }
+    } else {
+      ctx.fillStyle = '#14171c';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(226,232,240,0.42)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      if (label) {
+        ctx.fillStyle = 'rgba(241,245,249,0.78)';
+        ctx.font = '600 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + w / 2, y + h / 2);
+      }
+    }
+  };
+
+  // Row 0: Function keys
+  for (let i = 0; i < 16; i++) {
+    drawKey(keyX0 + i * 42.5, keyY0, 38, 26, i === 0 ? 'ESC' : '');
+  }
+  // Row 1: Numbers
+  const r1Y = keyY0 + 34;
+  for (let i = 0; i < 14; i++) {
+    drawKey(keyX0 + i * 44, r1Y, i === 13 ? 72 : 39, rowH, i > 0 && i <= 10 ? String(i % 10) : '');
+  }
+  // Row 2: Q W E R T Y ...
+  const r2Labels = ['TAB', 'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P', '[', ']', '\\'];
+  const r2Y = r1Y + rowH + rowGap;
+  let cx = keyX0;
+  r2Labels.forEach((lbl, idx) => {
+    const kw = idx === 0 ? 58 : idx === 13 ? 52 : 39;
+    drawKey(cx, r2Y, kw, rowH, lbl, lbl === 'W');
+    cx += kw + keyGap;
+  });
+  // Row 3: A S D F G ...
+  const r3Labels = ['CAPS', 'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', ';', "'", 'ENTER'];
+  const r3Y = r2Y + rowH + rowGap;
+  cx = keyX0;
+  r3Labels.forEach((lbl, idx) => {
+    const kw = idx === 0 ? 68 : idx === 12 ? 84 : 39;
+    drawKey(cx, r3Y, kw, rowH, lbl, lbl === 'A' || lbl === 'S' || lbl === 'D');
+    cx += kw + keyGap;
+  });
+  // Row 4: Shift Z X C ...
+  const r4Labels = ['SHIFT', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', ',', '.', '/', 'SHIFT'];
+  const r4Y = r3Y + rowH + rowGap;
+  cx = keyX0;
+  r4Labels.forEach((lbl, idx) => {
+    const kw = idx === 0 ? 84 : idx === 11 ? 92 : 39;
+    drawKey(cx, r4Y, kw, rowH, lbl);
+    cx += kw + keyGap;
+  });
+  // Row 5: Bottom row + Space
+  const r5Y = r4Y + rowH + rowGap;
+  drawKey(keyX0, r5Y, 52, rowH, 'CTRL');
+  drawKey(keyX0 + 57, r5Y, 44, rowH, 'FN');
+  drawKey(keyX0 + 106, r5Y, 44, rowH, 'WIN');
+  drawKey(keyX0 + 155, r5Y, 48, rowH, 'ALT');
+  drawKey(keyX0 + 208, r5Y, 214, rowH, '');
+  drawKey(keyX0 + 427, r5Y, 44, rowH, 'ALT');
+  drawKey(keyX0 + 476, r5Y, 44, rowH, 'CTRL');
+  // Arrow keys
+  drawKey(keyX0 + 528, r5Y + 14, 34, 26, '◀');
+  drawKey(keyX0 + 566, r5Y - 12, 34, 24, '▲');
+  drawKey(keyX0 + 566, r5Y + 14, 34, 26, '▼');
+  drawKey(keyX0 + 604, r5Y + 14, 34, 26, '▶');
+
+  // Numpad on right side
+  const npX = 768;
+  for (let r = 0; r < 5; r++) {
+    for (let col = 0; col < 4; col++) {
+      const ky = keyY0 + 34 + r * (rowH + rowGap);
+      drawKey(npX + col * 46, ky, 40, rowH, r === 0 ? '' : r === 4 && col === 0 ? '0' : '');
+    }
+  }
+
+  // Glossy dark Touchpad + Two Dedicated Click Buttons
+  const tpX = 332;
+  const tpY = 420;
+  const tpW = 294;
+  const tpH = 166;
+  ctx.fillStyle = '#0e1014';
+  ctx.fillRect(tpX, tpY, tpW, tpH);
+  ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(tpX, tpY, tpW, tpH);
+  // Subtle diagonal sheen on touchpad
+  const tpSheen = ctx.createLinearGradient(tpX, tpY, tpX + tpW, tpY + tpH);
+  tpSheen.addColorStop(0, 'rgba(255,255,255,0.06)');
+  tpSheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+  tpSheen.addColorStop(1, 'rgba(255,255,255,0.04)');
+  ctx.fillStyle = tpSheen;
+  ctx.fillRect(tpX, tpY, tpW, tpH);
+
+  // Two physical click buttons below touchpad
+  const btnY = tpY + tpH + 5;
+  const btnW = (tpW - 4) / 2;
+  ctx.fillStyle = '#191c22';
+  ctx.fillRect(tpX, btnY, btnW, 34);
+  ctx.fillRect(tpX + btnW + 4, btnY, btnW, 34);
+  ctx.strokeStyle = 'rgba(148,163,184,0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(tpX, btnY, btnW, 34);
+  ctx.strokeRect(tpX + btnW + 4, btnY, btnW, 34);
+
+  // ── LEFT PALM REST: Purple Swirled Devil Fruit Die-Cut Sticker ──
+  ctx.save();
+  ctx.translate(182, 535);
+  // White die-cut sticker border
+  ctx.fillStyle = '#f8fafc';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 72, 62, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  // Curly stem protruding from top
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 14;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, -40);
+  ctx.quadraticCurveTo(6, -72, 46, -64);
+  ctx.stroke();
+  ctx.strokeStyle = '#b49a78';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(0, -42);
+  ctx.quadraticCurveTo(6, -72, 46, -64);
+  ctx.stroke();
+
+  // Purple fruit body
+  const fruitGrad = ctx.createRadialGradient(-16, -12, 8, 0, 6, 62);
+  fruitGrad.addColorStop(0, '#c084fc');
+  fruitGrad.addColorStop(0.55, '#7e22ce');
+  fruitGrad.addColorStop(1, '#3b0764');
+  ctx.fillStyle = fruitGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 8, 58, 49, -0.05, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Swirl spirals across the fruit
+  ctx.strokeStyle = '#2e1065';
+  ctx.lineWidth = 3.2;
+  const swirls = [
+    [-26, -8, 12],
+    [4, -14, 13],
+    [28, -4, 11],
+    [-18, 22, 13],
+    [16, 24, 12],
+    [0, 6, 10],
+  ];
+  swirls.forEach(([sx, sy, sr]) => {
+    ctx.beginPath();
+    for (let t = 0; t < Math.PI * 3.1; t += 0.35) {
+      const r = (t / (Math.PI * 3.1)) * sr;
+      const px = sx + Math.cos(t) * r;
+      const py = sy + Math.sin(t) * r;
+      if (t === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // Tiny white square badge next to left side of touchpad
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillRect(272, 574, 46, 48);
+  ctx.fillStyle = '#dc2626';
+  ctx.fillRect(276, 578, 38, 6);
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(278, 590, 34, 4);
+  ctx.fillRect(278, 598, 28, 3);
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(278, 608, 16, 6);
+
+  // ── RIGHT PALM REST: ASUS TUF GAMING A15 | dts Spec Sticker ──
+  const stX = 646;
+  const stY = 442;
+  const stW = 248;
+  const stH = 152;
+  ctx.fillStyle = '#111317';
+  ctx.fillRect(stX, stY, stW, stH);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(stX, stY, stW, stH);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 13px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText('ASUS TUF GAMING A15', stX + 10, stY + 10);
+  ctx.fillStyle = '#f97316';
+  ctx.font = '900 17px sans-serif';
+  ctx.fillText('dts', stX + 178, stY + 7);
+  ctx.fillStyle = '#84cc16';
+  ctx.fillRect(stX + 216, stY + 9, 20, 14);
+  // Spec icon circles inside sticker
+  const badgeColors = ['#38bdf8', '#f59e0b', '#e2e8f0', '#a855f7', '#22c55e', '#f97316'];
+  for (let i = 0; i < 6; i++) {
+    const col = i % 3;
+    const row = Math.floor(i / 3);
+    const bx = stX + 42 + col * 82;
+    const by = stY + 62 + row * 50;
+    ctx.fillStyle = badgeColors[i];
+    ctx.beginPath();
+    ctx.arc(bx, by, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(bx, by, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(226,232,240,0.6)';
+    ctx.fillRect(bx - 22, by + 17, 44, 4);
+  }
+
+  // AMD Ryzen corner badge
+  ctx.fillStyle = '#0b0d10';
+  ctx.fillRect(910, 560, 74, 52);
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(910, 560, 74, 52);
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '700 10px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('AMD', 947, 572);
+  ctx.fillText('RYZEN', 947, 586);
+  ctx.fillStyle = '#f97316';
+  ctx.fillRect(920, 600, 54, 4);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural ASUS TUF Gaming A15 back lid texture
+ * matching back reference: brushed graphite metal, diagonal V-crease ribs,
+ * micro-dot corner flanks, glossy TUF shield emblem, and white-bordered "You Noob" sticker.
+ */
+export function createTufLidBackTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 660;
+  const ctx = c.getContext('2d')!;
+
+  // Brushed graphite-black base
+  const grad = ctx.createLinearGradient(0, 0, c.width, c.height);
+  grad.addColorStop(0, '#22252b');
+  grad.addColorStop(0.5, '#16181d');
+  grad.addColorStop(1, '#101216');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Subtle diagonal brushed metal lines
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.024)';
+  ctx.lineWidth = 1;
+  for (let i = -c.height; i < c.width + c.height; i += 6) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + c.height * 0.65, c.height);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Micro-dot textured lower triangle flanks
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let x = 0; x < 310; x += 9) {
+    for (let y = 320; y < c.height; y += 9) {
+      if (y > 320 + x * 0.9) {
+        ctx.fillRect(x, y, 2.5, 2.5);
+        ctx.fillRect(c.width - x, y, 2.5, 2.5);
+      }
+    }
+  }
+
+  // Sculpted V / trapezoid diagonal crease lines
+  const drawCrease = (x1: number, y1: number, x2: number, y2: number) => {
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(x1 + 2, y1 + 2);
+    ctx.lineTo(x2 + 2, y2 + 2);
+    ctx.stroke();
+  };
+  drawCrease(0, 140, 355, 448);
+  drawCrease(c.width, 140, c.width - 355, 448);
+  drawCrease(355, 448, c.width - 355, 448);
+  drawCrease(355, 448, 220, c.height);
+  drawCrease(c.width - 355, 448, c.width - 220, c.height);
+
+  // Center raised glossy TUF Gaming shield wing emblem
+  ctx.save();
+  ctx.translate(c.width / 2, 340);
+  const logoGrad = ctx.createLinearGradient(-70, -50, 70, 50);
+  logoGrad.addColorStop(0, '#475569');
+  logoGrad.addColorStop(0.5, '#0b0d12');
+  logoGrad.addColorStop(1, '#334155');
+  ctx.fillStyle = logoGrad;
+  ctx.strokeStyle = 'rgba(226,232,240,0.22)';
+  ctx.lineWidth = 2;
+
+  // Left wing
+  ctx.beginPath();
+  ctx.moveTo(-66, -44);
+  ctx.lineTo(-24, -44);
+  ctx.lineTo(-24, 34);
+  ctx.lineTo(-66, 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Center bar
+  ctx.beginPath();
+  ctx.moveTo(-16, -26);
+  ctx.lineTo(16, -26);
+  ctx.lineTo(16, 48);
+  ctx.lineTo(-16, 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Right wing
+  ctx.beginPath();
+  ctx.moveTo(24, -44);
+  ctx.lineTo(66, -44);
+  ctx.lineTo(66, 4);
+  ctx.lineTo(24, 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  // Iconic "You [Noob]" die-cut sticker centered above the TUF logo
+  ctx.save();
+  ctx.translate(c.width / 2, 198);
+  const roundRect = (x: number, y: number, w: number, h: number, r: number) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  };
+
+  // Outer white die-cut sticker border
+  ctx.fillStyle = '#ffffff';
+  roundRect(-142, -52, 284, 104, 24);
+  ctx.fill();
+
+  // Left text "You"
+  ctx.fillStyle = '#09090b';
+  ctx.font = '900 62px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('You', -80, 4);
+
+  // Right red pill "Noob"
+  ctx.fillStyle = '#ef233c';
+  roundRect(-22, -38, 150, 76, 18);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 62px "Barlow Condensed", "Arial Narrow", sans-serif';
+  ctx.fillText('Noob', 53, 4);
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Slim bottom display chin texture with ASUS wordmark & 144Hz Adaptive SYNC sticker.
+ */
+export function createTufBezelChinTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 48;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#14161a';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Left orange-bordered 144Hz / Adaptive SYNC badge
+  ctx.fillStyle = '#0b0d10';
+  ctx.fillRect(10, 6, 98, 34);
+  ctx.strokeStyle = '#f97316';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 6, 98, 34);
+  ctx.fillStyle = '#f97316';
+  ctx.font = '800 13px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('144Hz', 16, 23);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 9px sans-serif';
+  ctx.fillText('Adaptive', 60, 17);
+  ctx.fillText('SYNC', 60, 29);
+
+  // Centered dark-silver ASUS embossed logo
+  ctx.fillStyle = '#64748b';
+  ctx.font = '800 22px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ASUS', c.width / 2, c.height / 2 + 1);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Twin honeycomb hexagonal rear exhaust cooling vents matching TUF Gaming A15 hinge edge.
+ */
+export function createTufRearVentTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#121418';
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  const drawHex = (cx: number, cy: number, r: number) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i;
+      const px = cx + Math.cos(a) * r;
+      const py = cy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = '#040507';
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  };
+
+  for (let row = 0; row < 2; row++) {
+    for (let x = 22; x < 178; x += 26) {
+      drawHex(x + (row % 2) * 13, 20 + row * 24, 11);
+    }
+    for (let x = 334; x < 490; x += 26) {
+      drawHex(x + (row % 2) * 13, 20 + row * 24, 11);
+    }
+  }
+
+  // Center fine vertical grille ticks
+  ctx.fillStyle = '#262b34';
+  for (let x = 200; x < 312; x += 8) {
+    ctx.fillRect(x, 22, 3, 20);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}

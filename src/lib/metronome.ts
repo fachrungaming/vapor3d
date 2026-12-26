@@ -60,24 +60,49 @@ export class MetronomeEngine {
 
 export const metronome = new MetronomeEngine();
 
-export async function decodeAudioPeaks(file: File, barCount = 120): Promise<{ peaks: number[]; duration: number; url: string }> {
-  const url = URL.createObjectURL(file);
-  const arrayBuffer = await file.arrayBuffer();
-  const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  const ctx = new AudioCtx();
-  const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-  const raw = audioBuffer.getChannelData(0);
-  const blockSize = Math.max(1, Math.floor(raw.length / barCount));
-  const peaks: number[] = [];
-  for (let i = 0; i < barCount; i++) {
-    let sum = 0;
-    const start = i * blockSize;
-    for (let j = 0; j < blockSize; j++) {
-      sum += Math.abs(raw[start + j] || 0);
-    }
-    peaks.push(Math.min(1, (sum / blockSize) * 3.2));
+function makeFallbackPeaks(barCount: number): number[] {
+  return Array.from({ length: barCount }, (_, i) => {
+    const wave = 0.28 + 0.34 * Math.abs(Math.sin(i * 0.48)) + 0.16 * Math.abs(Math.cos(i * 0.19));
+    return Math.min(0.95, wave);
+  });
+}
+
+export async function decodeAudioPeaks(
+  file: File,
+  barCount = 120,
+  existingUrl?: string
+): Promise<{ peaks: number[]; duration: number; url: string }> {
+  const url = existingUrl ?? URL.createObjectURL(file);
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AudioCtx) {
+    return { peaks: makeFallbackPeaks(barCount), duration: 0, url };
   }
-  const duration = audioBuffer.duration;
-  ctx.close().catch(() => {});
-  return { peaks, duration, url };
+
+  let ctx: AudioContext | null = null;
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    ctx = new AudioCtx();
+    const audioBuffer = await ctx.decodeAudioData(arrayBuffer);
+    const raw = audioBuffer.getChannelData(0);
+    const blockSize = Math.max(1, Math.floor(raw.length / barCount));
+    const peaks: number[] = [];
+    for (let i = 0; i < barCount; i++) {
+      let sum = 0;
+      const start = i * blockSize;
+      for (let j = 0; j < blockSize; j++) {
+        sum += Math.abs(raw[start + j] || 0);
+      }
+      peaks.push(Math.min(1, (sum / blockSize) * 3.2));
+    }
+    return { peaks, duration: audioBuffer.duration, url };
+  } catch {
+    // Some codecs/containers play fine in <audio> even when decodeAudioData rejects
+    return { peaks: makeFallbackPeaks(barCount), duration: 0, url };
+  } finally {
+    if (ctx) {
+      ctx.close().catch(() => {});
+    }
+  }
 }

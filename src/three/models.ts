@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 import type { Personnel } from '../lib/types';
-import { createFlagTexture, createLaptopScreenTexture, createLabelSpriteTexture } from './textures';
+import {
+  createFlagTexture,
+  createLabelSpriteTexture,
+  createLaptopScreenTexture,
+  createTufBezelChinTexture,
+  createTufKeyboardDeckTexture,
+  createTufLidBackTexture,
+  createTufRearVentTexture,
+} from './textures';
 
 export interface PersonnelRig {
   group: THREE.Group;
@@ -320,41 +328,157 @@ export function createGamingChair(): THREE.Group {
   return g;
 }
 
-function createLaptop(screenTex: THREE.CanvasTexture, scale = 1): THREE.Group {
+function createLaptop(
+  screenTex: THREE.Texture,
+  shared: {
+    deckTex: THREE.CanvasTexture;
+    lidBackTex: THREE.CanvasTexture;
+    chinTex: THREE.CanvasTexture;
+    ventTex: THREE.CanvasTexture;
+    chassisMat: THREE.MeshStandardMaterial;
+    bezelMat: THREE.MeshStandardMaterial;
+    hingeMat: THREE.MeshStandardMaterial;
+  },
+  scale = 1,
+  meta?: { laptopId: string; laptopLabel: string; deskLabel: string }
+): THREE.Group {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.28, metalness: 0.85 });
-  const keyMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.42 * scale, 0.02 * scale, 0.28 * scale), bodyMat);
-  base.position.y = 0.01 * scale;
-  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.36 * scale, 0.005 * scale, 0.16 * scale), keyMat);
-  kb.position.set(0, 0.022 * scale, -0.02 * scale);
+  const w = 0.44 * scale;
+  const d = 0.30 * scale;
+  const baseH = 0.022 * scale;
+  const lidH = 0.275 * scale;
+  const lidT = 0.015 * scale;
 
+  // Base chassis (matte brushed graphite-black)
+  const base = new THREE.Mesh(new THREE.BoxGeometry(w, baseH, d), shared.chassisMat);
+  base.position.y = baseH / 2;
+  base.castShadow = true;
+  base.receiveShadow = true;
+
+  // Keyboard & palm rest deck (front reference: translucent WASD, Devil Fruit & spec stickers)
+  const deckPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.008 * scale, d - 0.008 * scale),
+    new THREE.MeshStandardMaterial({
+      map: shared.deckTex,
+      roughness: 0.46,
+      metalness: 0.32,
+    })
+  );
+  deckPlane.rotation.x = -Math.PI / 2;
+  deckPlane.position.y = baseH + 0.0012 * scale;
+
+  // Rear twin honeycomb exhaust cooling vent strip along back edge (-Z)
+  const rearVent = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 0.94, baseH * 0.92),
+    new THREE.MeshStandardMaterial({
+      map: shared.ventTex,
+      roughness: 0.55,
+      metalness: 0.45,
+    })
+  );
+  rearVent.rotation.y = Math.PI;
+  rearVent.position.set(0, baseH / 2, -d / 2 - 0.001 * scale);
+
+  // Dual corner hinges connecting base & lid
+  for (const sx of [-1, 1]) {
+    const hinge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.042 * scale, 0.018 * scale, 0.026 * scale),
+      shared.hingeMat
+    );
+    hinge.position.set(sx * (w * 0.39), baseH + 0.005 * scale, -d / 2 + 0.018 * scale);
+    g.add(hinge);
+  }
+
+  // Lid pivot on -Z edge; opens backward (-0.26 rad) so screen & keyboard face seated coach (+Z)
   const lidPivot = new THREE.Group();
-  lidPivot.position.set(0, 0.02 * scale, -0.135 * scale);
+  lidPivot.position.set(0, baseH, -d / 2 + 0.016 * scale);
   lidPivot.rotation.x = -0.26;
-  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.42 * scale, 0.26 * scale, 0.014 * scale), bodyMat);
-  lid.position.set(0, 0.13 * scale, 0);
+
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(w, lidH, lidT), shared.bezelMat);
+  lid.position.set(0, lidH / 2, 0);
+  lid.castShadow = true;
+
+  // Signature raised top center webcam lip/notch
+  const camNotch = new THREE.Mesh(
+    new THREE.BoxGeometry(0.115 * scale, 0.012 * scale, lidT * 1.02),
+    shared.bezelMat
+  );
+  camNotch.position.set(0, lidH + 0.005 * scale, 0);
+
+  // Front live screen (+Z face)
   const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.39 * scale, 0.23 * scale),
+    new THREE.PlaneGeometry(w - 0.028 * scale, lidH - 0.056 * scale),
     new THREE.MeshBasicMaterial({ map: screenTex })
   );
-  screen.position.set(0, 0.13 * scale, 0.009 * scale);
-  lidPivot.add(lid, screen);
-  g.add(base, kb, lidPivot);
+  screen.position.set(0, lidH / 2 + 0.014 * scale, lidT / 2 + 0.0015 * scale);
+  screen.userData.isLaptopScreen = true;
+  if (meta) {
+    screen.userData.laptopId = meta.laptopId;
+    screen.userData.laptopLabel = meta.laptopLabel;
+    screen.userData.deskLabel = meta.deskLabel;
+  }
+
+  // Front display chin bezel with ASUS logo + 144Hz Adaptive SYNC sticker
+  const chin = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.008 * scale, 0.032 * scale),
+    new THREE.MeshStandardMaterial({
+      map: shared.chinTex,
+      roughness: 0.45,
+      metalness: 0.35,
+    })
+  );
+  chin.position.set(0, 0.02 * scale, lidT / 2 + 0.0018 * scale);
+
+  // Back lid (-Z face: brushed diagonal ribs, TUF emblem & You [Noob] sticker)
+  const lidBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - 0.004 * scale, lidH - 0.004 * scale),
+    new THREE.MeshStandardMaterial({
+      map: shared.lidBackTex,
+      roughness: 0.38,
+      metalness: 0.56,
+    })
+  );
+  lidBack.rotation.y = Math.PI;
+  lidBack.position.set(0, lidH / 2, -lidT / 2 - 0.0015 * scale);
+
+  lidPivot.add(lid, camNotch, screen, chin, lidBack);
+  g.add(base, deckPlane, rearVent, lidPivot);
   return g;
 }
 
 /**
  * Angled 3-Segment Coach Console Desk with 3 laptops (Main / Collision Audit / Dot Book) & LED accents.
  */
-export function createCoachConsole(): THREE.Group {
+export function createCoachConsole(
+  sharedScreenTex?: THREE.Texture,
+  meta?: { deskId: string; deskLabel: string }
+): THREE.Group {
+  const deskId = meta?.deskId ?? 'console';
+  const deskLabel = meta?.deskLabel ?? 'Meja Utama';
   const group = new THREE.Group();
   const topMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 });
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.75 });
   const ledBlue = new THREE.MeshBasicMaterial({ color: 0x0ea5e9 });
   const ledOrange = new THREE.MeshBasicMaterial({ color: 0xf97316 });
 
-  const makeSegment = (w: number, ledMat: THREE.Material, screenTex: THREE.CanvasTexture, laptopScale: number) => {
+  const sharedLaptop = {
+    deckTex: createTufKeyboardDeckTexture(),
+    lidBackTex: createTufLidBackTexture(),
+    chinTex: createTufBezelChinTexture(),
+    ventTex: createTufRearVentTexture(),
+    chassisMat: new THREE.MeshStandardMaterial({ color: 0x1c1f24, roughness: 0.42, metalness: 0.58 }),
+    bezelMat: new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.44, metalness: 0.48 }),
+    hingeMat: new THREE.MeshStandardMaterial({ color: 0x2c323b, roughness: 0.3, metalness: 0.78 }),
+  };
+
+  const makeSegment = (
+    w: number,
+    ledMat: THREE.Material,
+    screenTex: THREE.Texture,
+    laptopScale: number,
+    slot: string,
+    laptopLabel: string
+  ) => {
     const seg = new THREE.Group();
     const desk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, 0.78), topMat);
     desk.position.y = 0.78;
@@ -367,36 +491,67 @@ export function createCoachConsole(): THREE.Group {
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.62), pillarMat);
     foot.position.y = 0.02;
 
-    const laptop = createLaptop(screenTex, laptopScale);
+    const laptop = createLaptop(screenTex, sharedLaptop, laptopScale, {
+      laptopId: `${deskId}-${slot}`,
+      laptopLabel,
+      deskLabel,
+    });
     laptop.position.set(0, 0.815, 0.04);
-    laptop.rotation.y = Math.PI; // screen faces coach seated on +Z side looking toward videotron (-Z)
+    laptop.rotation.y = 0; // Flipped so screen & keyboard face seated coach (+Z) and back lid faces out (-Z)
 
     seg.add(desk, led, leg, foot, laptop);
     return seg;
   };
 
-  const centerTex = createLaptopScreenTexture(
-    'LAPTOP UTAMA · VAFOR3D',
-    ['Kanvas 2D Formasi [LIVE]', 'Terhubung ke Videotron', 'Ekspor Dot Book / MP4', 'Timeline Set Sinkron'],
-    '#0ea5e9'
-  );
-  const leftTex = createLaptopScreenTexture(
-    'LAPTOP KIRI · AUDIT',
-    ['Collision Checker: <0.8m', 'Step-Size: maks 0.85m', 'Kepatuhan Batas Arena', 'Indikator Zona Juri'],
-    '#f97316'
-  );
-  const rightTex = createLaptopScreenTexture(
-    'LAPTOP KANAN · DOT BOOK',
-    ['Kartu Pribadi Danton', 'Log Aba-aba Pleton', 'Metronom: 60-180 BPM', 'Audio / Music Sync'],
-    '#10b981'
-  );
+  const tagChair = (chair: THREE.Group, slot: string, chairLabel: string) => {
+    const chairId = `${deskId}-${slot}`;
+    chair.userData.isChair = true;
+    chair.userData.chairId = chairId;
+    chair.userData.chairLabel = chairLabel;
+    chair.userData.deskLabel = deskLabel;
 
-  const centerSeg = makeSegment(1.55, ledBlue, centerTex, 1.15);
-  const leftSeg = makeSegment(1.2, ledOrange, leftTex, 0.95);
+    // Generous invisible hitbox so clicking anywhere on the chair works smoothly
+    const hitBox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 1.32, 0.74),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hitBox.position.set(0, 0.66, 0.0);
+    hitBox.userData.isChair = true;
+    hitBox.userData.chairId = chairId;
+    hitBox.userData.chairLabel = chairLabel;
+    hitBox.userData.deskLabel = deskLabel;
+    hitBox.userData.isChairHitBox = true;
+    chair.add(hitBox);
+  };
+
+  const centerTex =
+    sharedScreenTex ??
+    createLaptopScreenTexture(
+      'LAPTOP UTAMA · VAFOR3D',
+      ['Kanvas 2D Formasi [LIVE]', 'Terhubung ke Videotron', 'Ekspor Dot Book / MP4', 'Timeline Set Sinkron'],
+      '#0ea5e9'
+    );
+  const leftTex =
+    sharedScreenTex ??
+    createLaptopScreenTexture(
+      'LAPTOP KIRI · AUDIT',
+      ['Collision Checker: <0.8m', 'Step-Size: maks 0.85m', 'Kepatuhan Batas Arena', 'Indikator Zona Juri'],
+      '#f97316'
+    );
+  const rightTex =
+    sharedScreenTex ??
+    createLaptopScreenTexture(
+      'LAPTOP KANAN · DOT BOOK',
+      ['Kartu Pribadi Danton', 'Log Aba-aba Pleton', 'Metronom: 60-180 BPM', 'Audio / Music Sync'],
+      '#10b981'
+    );
+
+  const centerSeg = makeSegment(1.55, ledBlue, centerTex, 1.15, 'center', 'Laptop Utama');
+  const leftSeg = makeSegment(1.2, ledOrange, leftTex, 0.95, 'left', 'Laptop Kiri');
   leftSeg.position.set(-1.32, 0, 0.16);
   leftSeg.rotation.y = 0.28;
 
-  const rightSeg = makeSegment(1.2, ledBlue, rightTex, 0.95);
+  const rightSeg = makeSegment(1.2, ledBlue, rightTex, 0.95, 'right', 'Laptop Kanan');
   rightSeg.position.set(1.32, 0, 0.16);
   rightSeg.rotation.y = -0.28;
 
@@ -404,12 +559,17 @@ export function createCoachConsole(): THREE.Group {
   const chairC = createGamingChair();
   chairC.position.set(0, 0, 0.86);
   chairC.rotation.y = Math.PI;
+  tagChair(chairC, 'center', 'Kursi Utama');
+
   const chairL = createGamingChair();
   chairL.position.set(-1.42, 0, 1.0);
   chairL.rotation.y = Math.PI - 0.25;
+  tagChair(chairL, 'left', 'Kursi Kiri');
+
   const chairR = createGamingChair();
   chairR.position.set(1.42, 0, 1.0);
   chairR.rotation.y = Math.PI + 0.25;
+  tagChair(chairR, 'right', 'Kursi Kanan');
 
   group.add(centerSeg, leftSeg, rightSeg, chairC, chairL, chairR);
   return group;

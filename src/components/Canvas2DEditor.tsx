@@ -52,9 +52,9 @@ function resolveMarkerColor(
   member: Personnel,
   scheme: 'custom' | 'group' | 'uniform'
 ): string {
-  if (scheme === 'uniform') return '#FF2E63';
+  if (scheme === 'uniform') return '#38BDF8';
   if (scheme === 'group' && member.group) return hashGroupColor(member.group);
-  return member.color || '#FF2E63';
+  return member.color || '#38BDF8';
 }
 
 function renderMarkerShape(
@@ -635,7 +635,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             onClick={() => setPreferences({ snapToGrid: !preferences.snapToGrid })}
             className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
               preferences.snapToGrid
-                ? 'bg-[#FF2E63]/18 border-[#FF2E63]/50 text-[#FF2E63]'
+                ? 'bg-[#38BDF8]/18 border-[#38BDF8]/50 text-[#38BDF8]'
                 : 'bg-transparent border-white/10 text-neutral-400 hover:text-white'
             }`}
             title="Snap ke grid"
@@ -648,7 +648,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             onClick={() => setPreferences({ snapToCenterAxis: !preferences.snapToCenterAxis })}
             className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
               preferences.snapToCenterAxis
-                ? 'bg-[#FF2E63]/18 border-[#FF2E63]/50 text-[#FF2E63]'
+                ? 'bg-[#38BDF8]/18 border-[#38BDF8]/50 text-[#38BDF8]'
                 : 'bg-transparent border-white/10 text-neutral-400 hover:text-white'
             }`}
             title="Snap sumbu tengah (×)"
@@ -712,7 +712,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
           >
             {/* Selection + Heading readout */}
             <div className="flex items-center gap-1.5 pr-2 mr-0.5 border-r border-white/12 font-mono-tabular">
-              <span className="px-1.5 py-0.5 rounded bg-[#FF2E63]/20 text-[#FF2E63] font-bold">
+              <span className="px-1.5 py-0.5 rounded bg-[#38BDF8]/20 text-[#38BDF8] font-bold">
                 {selectedMemberIds.length === 1
                   ? `#${firstSelectedMember?.label || firstSelectedMember?.code || '?'}`
                   : `${selectedMemberIds.length} dipilih`}
@@ -757,7 +757,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             <button
               type="button"
               onClick={() => applyStepCommand({ type: 'MOVE_FORWARD', steps: stepCount })}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#FF2E63] text-white cursor-pointer transition-colors"
+              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
               title={`Langkah ke depan (${stepCount} langkah sesuai arah hadap)`}
             >
               <ArrowUp className="w-3.5 h-3.5" />
@@ -766,7 +766,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             <button
               type="button"
               onClick={() => applyStepCommand({ type: 'MOVE_BACKWARD', steps: stepCount })}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#FF2E63] text-white cursor-pointer transition-colors"
+              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
               title={`Langkah ke belakang (${stepCount} langkah)`}
             >
               <ArrowDown className="w-3.5 h-3.5" />
@@ -775,7 +775,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             <button
               type="button"
               onClick={() => applyStepCommand({ type: 'MOVE_LEFT', steps: stepCount })}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#FF2E63] text-white cursor-pointer transition-colors"
+              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
               title={`Langkah ke kiri (${stepCount} langkah)`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
@@ -784,7 +784,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             <button
               type="button"
               onClick={() => applyStepCommand({ type: 'MOVE_RIGHT', steps: stepCount })}
-              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#FF2E63] text-white cursor-pointer transition-colors"
+              className="inline-flex items-center gap-0.5 px-2 py-1 rounded-md bg-white/8 hover:bg-[#38BDF8] hover:text-[#082F49] text-white cursor-pointer transition-colors"
               title={`Langkah ke kanan (${stepCount} langkah)`}
             >
               <ArrowRight className="w-3.5 h-3.5" />
@@ -848,8 +848,8 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
               onClick={() => applyStepCommand({ type: 'IN_PLACE_MARCH', counts: currSet.counts })}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border cursor-pointer font-semibold ${
                 firstSelectedPose?.isInPlaceMarch
-                  ? 'bg-[#FF2E63] border-[#FF2E63] text-white'
-                  : 'bg-neutral-900 hover:bg-[#FF2E63]/20 border-[#FF2E63]/45 text-[#FF2E63]'
+                  ? 'bg-[#38BDF8] border-[#38BDF8] text-[#082F49]'
+                  : 'bg-neutral-900 hover:bg-[#38BDF8]/20 border-[#38BDF8]/45 text-[#38BDF8]'
               }`}
               title={`Jalan di tempat (${currSet.counts} hitungan, tidak mengubah koordinat)`}
             >
@@ -946,14 +946,14 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
 
             {/* Dynamic snap axis guide lines while dragging */}
             {draggingId && snapAxis.x && (
-              <line x1={0} y1={-hh} x2={0} y2={hh} stroke="#FF2E63" strokeWidth={0.06} strokeDasharray="0.28 0.2" opacity={0.85} />
+              <line x1={0} y1={-hh} x2={0} y2={hh} stroke="#38BDF8" strokeWidth={0.06} strokeDasharray="0.28 0.2" opacity={0.85} />
             )}
             {draggingId && snapAxis.y && (
-              <line x1={-hw} y1={0} x2={hw} y2={0} stroke="#FF2E63" strokeWidth={0.06} strokeDasharray="0.28 0.2" opacity={0.85} />
+              <line x1={-hw} y1={0} x2={hw} y2={0} stroke="#38BDF8" strokeWidth={0.06} strokeDasharray="0.28 0.2" opacity={0.85} />
             )}
           </g>
 
-          {/* Rounded #FF2E63 Stage Boundary Line */}
+          {/* Rounded #38BDF8 Stage Boundary Line */}
           <rect
             x={-hw}
             y={-hh}
@@ -962,12 +962,12 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
             rx={0.95}
             ry={0.95}
             fill="none"
-            stroke="#FF2E63"
+            stroke="#38BDF8"
             strokeWidth={0.075}
           />
 
           {/* 4 Midpoint Edge Tick Marks (Exact ArrangeUs reference match) */}
-          <g stroke="#FF2E63" strokeWidth={0.11} strokeLinecap="round">
+          <g stroke="#38BDF8" strokeWidth={0.11} strokeLinecap="round">
             <line x1={0} y1={-hh} x2={0} y2={-hh + 0.34} />
             <line x1={0} y1={hh} x2={0} y2={hh - 0.34} />
             <line x1={-hw} y1={0} x2={-hw + 0.34} y2={0} />
@@ -975,7 +975,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
           </g>
 
           {/* Center Cross Marker (×) */}
-          <g stroke="#FF2E63" strokeWidth={0.115} strokeLinecap="round">
+          <g stroke="#38BDF8" strokeWidth={0.115} strokeLinecap="round">
             <line x1={-0.28} y1={-0.28} x2={0.28} y2={0.28} />
             <line x1={-0.28} y1={0.28} x2={0.28} y2={-0.28} />
           </g>
@@ -1017,9 +1017,9 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                     width={2.8}
                     height={0.9}
                     rx={0.15}
-                    fill={p.color ?? '#FF2E63'}
+                    fill={p.color ?? '#38BDF8'}
                     fillOpacity={0.18}
-                    stroke={p.color ?? '#FF2E63'}
+                    stroke={p.color ?? '#38BDF8'}
                     strokeOpacity={0.55}
                     strokeWidth={0.05}
                     strokeDasharray="0.2 0.14"
@@ -1038,7 +1038,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                 return (
                   <g key={p.id} transform={`translate(${p.x}, ${py})`}>
                     <circle r={0.28} fill="#333333" stroke="#E5E5E5" strokeWidth={0.05} />
-                    <circle r={0.09} fill="#FF2E63" />
+                    <circle r={0.09} fill="#38BDF8" />
                   </g>
                 );
               }
@@ -1229,8 +1229,8 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                   {/* JDT (Jalan di Tempat) Badge (AC-09) */}
                   {isJdt && (
                     <g className="pointer-events-none" transform={`translate(${px}, ${markerPy + baseR + 0.36})`}>
-                      <rect x={-0.46} y={-0.19} width={0.92} height={0.34} rx={0.12} fill="#181818" stroke="#FF2E63" strokeWidth={0.045} />
-                      <text x={0} y={0.06} textAnchor="middle" fill="#FF2E63" fontSize={0.21} fontWeight={800}>
+                      <rect x={-0.46} y={-0.19} width={0.92} height={0.34} rx={0.12} fill="#181818" stroke="#38BDF8" strokeWidth={0.045} />
+                      <text x={0} y={0.06} textAnchor="middle" fill="#38BDF8" fontSize={0.21} fontWeight={800}>
                         JDT
                       </text>
                     </g>
@@ -1258,7 +1258,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                 stroke={
                   dragBadge.warning === 'collision' || dragBadge.warning === 'boundary'
                     ? '#EF4444'
-                    : '#FF2E63'
+                    : '#38BDF8'
                 }
                 strokeWidth={0.055}
               />
@@ -1407,7 +1407,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                       type="button"
                       onClick={() => updateMember(popoverMember.id, { shape: sh.id })}
                       className={`w-6 h-5 rounded text-[11px] cursor-pointer ${
-                        active ? 'bg-[#FF2E63] text-white' : 'text-neutral-400 hover:text-white'
+                        active ? 'bg-[#38BDF8] text-[#082F49]' : 'text-neutral-400 hover:text-white'
                       }`}
                     >
                       {sh.sym}
@@ -1458,7 +1458,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
 
         {/* Optional Fallback Prompt: Convert Manual Drag Delta to Nearest PBB Step Command */}
         {lastDragConvert && !draggingId && (
-          <div className="absolute bottom-32 sm:bottom-36 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181818]/96 border border-[#FF2E63]/50 shadow-xl text-[11px] text-neutral-100">
+          <div className="absolute bottom-32 sm:bottom-36 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#181818]/96 border border-[#38BDF8]/50 shadow-xl text-[11px] text-neutral-100">
             <span>Catat geseran sebagai <strong>{lastDragConvert.preview}</strong>?</span>
             <button
               type="button"
@@ -1471,7 +1471,7 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
                 );
                 setLastDragConvert(null);
               }}
-              className="px-2.5 py-0.5 rounded-full bg-[#FF2E63] hover:bg-[#e11d52] text-white font-semibold cursor-pointer"
+              className="px-2.5 py-0.5 rounded-full bg-[#38BDF8] hover:bg-[#7DD3FC] text-[#082F49] font-semibold cursor-pointer"
             >
               Konversi
             </button>
@@ -1486,8 +1486,8 @@ export const Canvas2DEditor: React.FC<Canvas2DEditorProps> = ({
           </div>
         )}
 
-        {/* Quiet Zoom Controls (Left Edge above Dock) */}
-        <div className="absolute left-3 bottom-32 sm:bottom-36 z-20 flex flex-col gap-1">
+        {/* Quiet Zoom Controls (Right Edge clear of Glassy Left Sidebar) */}
+        <div className="absolute right-4 bottom-28 sm:bottom-32 z-20 flex flex-col gap-1">
           <button
             type="button"
             onClick={() => setZoom((z) => Math.min(3.5, z * 1.2))}

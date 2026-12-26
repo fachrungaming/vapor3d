@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Armchair, ArrowDown, ArrowUp, Eye, X } from 'lucide-react';
 import { ArrangeUsDock } from './components/ArrangeUsDock';
 import { CameraWallPanel } from './components/CameraWallPanel';
 import { Canvas2DEditor } from './components/Canvas2DEditor';
 import { DotBookPanel } from './components/DotBookPanel';
 import { ExportModal } from './components/ExportModal';
 import { FloatingAudioPanel } from './components/FloatingAudioPanel';
+import { LaptopScreenOverlay } from './components/LaptopScreenOverlay';
 import { NewFormationModal } from './components/NewFormationModal';
 import { ShareViewerPanel } from './components/ShareViewerPanel';
 import { TopBar } from './components/TopBar';
 import { metronome } from './lib/metronome';
+import { musicPlayer } from './lib/musicPlayer';
 import { decodeShareLinkFromHash } from './lib/shareLink';
 import type { CameraPreset } from './lib/types';
 import {
@@ -17,7 +20,12 @@ import {
   useFormationStore,
   useHologramStore,
 } from './store/useVaforStore';
-import { VaforSceneManager, type DragHudState } from './three/VaforSceneManager';
+import {
+  VaforSceneManager,
+  type DragHudState,
+  type FloorPovState,
+  type LaptopPopoutPayload,
+} from './three/VaforSceneManager';
 
 export default function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -26,6 +34,9 @@ export default function App() {
   const [newFormationOpen, setNewFormationOpen] = useState(false);
   const [contextLost, setContextLost] = useState(false);
   const [dragHud, setDragHud] = useState<DragHudState | null>(null);
+  const [floorPov, setFloorPov] = useState<FloorPovState | null>(null);
+  const [laptopPopout, setLaptopPopout] = useState<LaptopPopoutPayload | null>(null);
+  const [laptopCloseReqId, setLaptopCloseReqId] = useState(0);
   const recordingRef = useRef<{ active: boolean; stopAfterCurrentStep: boolean }>({
     active: false,
     stopAfterCurrentStep: false,
@@ -93,6 +104,8 @@ export default function App() {
         useCameraStore.getState().setVideotronMode(next);
         useFormationStore.getState().setToast(`Videotron fokus: ${next.toUpperCase()}`);
       },
+      onLaptopScreenClick: (payload) => setLaptopPopout(payload),
+      onFloorPovChange: (pov) => setFloorPov(pov),
       onDragHud: (hud) => setDragHud(hud),
       onDragMove: (setId, targetPositions, delta, baseSets) => {
         const store = useFormationStore.getState();
@@ -175,8 +188,37 @@ export default function App() {
   }, [tourActive]);
 
   useEffect(() => {
+    if (activeTab !== 'ruang3d' && activeTab !== 'kamera' && floorPov) {
+      managerRef.current?.exitFloorPov(false);
+    }
+  }, [activeTab, floorPov]);
+
+  const playbackSpeed = useFormationStore((s) => s.playbackSpeed);
+  const musicUrl = useFormationStore((s) => s.musicUrl);
+  const prevIsPlayingRef = useRef(isPlaying);
+
+  useEffect(() => {
     metronome.setEnabled(metronomeEnabled);
   }, [metronomeEnabled]);
+
+  useEffect(() => {
+    musicPlayer.setLoop(preferences.loopPlayback);
+  }, [preferences.loopPlayback]);
+
+  useEffect(() => {
+    musicPlayer.setPlaybackRate(playbackSpeed);
+  }, [playbackSpeed]);
+
+  useEffect(() => {
+    const wasPlaying = prevIsPlayingRef.current;
+    prevIsPlayingRef.current = isPlaying;
+    if (recordingRef.current.active || !musicUrl) return;
+    if (isPlaying && !wasPlaying) {
+      void musicPlayer.play();
+    } else if (!isPlaying && wasPlaying) {
+      musicPlayer.pause();
+    }
+  }, [isPlaying, musicUrl]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -245,13 +287,31 @@ export default function App() {
       } else if (e.code === 'Space') {
         e.preventDefault();
         useFormationStore.getState().togglePlay();
-      } else if (e.key === 'Escape' && activeTab !== 'ruang3d') {
-        setActiveTab('ruang3d');
+      } else if (e.key === 'Escape') {
+        if (laptopPopout) {
+          setLaptopCloseReqId((id) => id + 1);
+        } else if (floorPov?.seated && activeTab === 'ruang3d') {
+          managerRef.current?.standUpFromChair();
+        } else if (floorPov && activeTab === 'ruang3d') {
+          managerRef.current?.exitFloorPov(true);
+        } else if (activeTab !== 'ruang3d') {
+          setActiveTab('ruang3d');
+        }
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeTab, setActiveTab, toggleControlsHidden, toggleTour]);
+  }, [activeTab, floorPov, laptopPopout, setActiveTab, toggleControlsHidden, toggleTour]);
+
+  useEffect(() => {
+    managerRef.current?.setLaptopOverlayOpen(Boolean(laptopPopout));
+  }, [laptopPopout]);
+
+  useEffect(() => {
+    if (laptopPopout && (activeTab !== 'ruang3d' || !floorPov?.active || floorPov.floor !== 2)) {
+      setLaptopPopout(null);
+    }
+  }, [activeTab, floorPov, laptopPopout]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -362,19 +422,111 @@ export default function App() {
         onOpenNewFormation={() => setNewFormationOpen(true)}
       />
 
-      {/* Read-only viewer banner when opened via #viewer=... */}
-      {readOnlyViewer && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-1.5 rounded-md bg-amber-600 text-white text-xs font-medium shadow-lg">
-          <span>Mode Browser Link Viewer (Read-Only)</span>
-          <button
-            type="button"
-            onClick={exitReadOnlyViewer}
-            className="underline font-semibold cursor-pointer"
-          >
-            Keluar
-          </button>
-        </div>
-      )}
+      {/* Top-center overlays: Read-only banner & Floor 1 / 2 POV via Lift switcher */}
+      <div className="fixed top-16 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none">
+        {readOnlyViewer && (
+          <div className="pointer-events-auto flex items-center gap-3 px-4 py-1.5 rounded-md bg-amber-600 text-white text-xs font-medium shadow-lg">
+            <span>Mode Browser Link Viewer (Read-Only)</span>
+            <button
+              type="button"
+              onClick={exitReadOnlyViewer}
+              className="underline font-semibold cursor-pointer"
+            >
+              Keluar
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'ruang3d' && floorPov?.active && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-950/88 border border-sky-400/45 shadow-xl text-xs text-slate-100">
+            <span className="inline-flex items-center gap-1.5 px-1.5 text-[11px] font-semibold text-sky-300">
+              <Eye className="w-3.5 h-3.5" />
+              POV
+            </span>
+
+            <button
+              type="button"
+              disabled={Boolean(floorPov?.riding)}
+              onClick={() => managerRef.current?.goToFloorPov(1)}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                floorPov?.active && floorPov.floor === 1 && !floorPov.riding
+                  ? 'bg-[#38BDF8] text-[#082F49]'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80'
+              }`}
+              title={floorPov?.active && floorPov.floor === 2 ? 'Turun ke Lantai 1 lewat Lift' : 'Masuk POV Lantai 1'}
+            >
+              {floorPov?.active && floorPov.floor === 2 && !floorPov.riding && (
+                <ArrowDown className="w-3 h-3 text-sky-300" />
+              )}
+              Lt. 1
+            </button>
+
+            <button
+              type="button"
+              disabled={Boolean(floorPov?.riding)}
+              onClick={() => managerRef.current?.goToFloorPov(2)}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl text-[11px] font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                floorPov?.active && floorPov.floor === 2 && !floorPov.riding
+                  ? 'bg-[#38BDF8] text-[#082F49]'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700/80'
+              }`}
+              title={floorPov?.active && floorPov.floor === 1 ? 'Naik ke Lantai 2 lewat Lift' : 'Masuk POV Lantai 2 (Mezanin)'}
+            >
+              {floorPov?.active && floorPov.floor === 1 && !floorPov.riding && (
+                <ArrowUp className="w-3 h-3 text-sky-300" />
+              )}
+              Lt. 2
+            </button>
+
+            {floorPov?.riding && (
+              <span className="px-2 py-0.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-[10px] font-medium text-sky-200 animate-pulse">
+                {floorPov.phase === 'to_lift' && 'Menuju Lift...'}
+                {floorPov.phase === 'wait_doors' && 'Membuka pintu Lift...'}
+                {floorPov.phase === 'enter_lift' && 'Masuk ke dalam Lift...'}
+                {floorPov.phase === 'close_doors' && 'Menutup pintu Lift...'}
+                {floorPov.phase === 'ride_vertical' &&
+                  (floorPov.targetFloor === 2 ? 'Naik Lift ke Lantai 2...' : 'Turun Lift ke Lantai 1...')}
+                {floorPov.phase === 'open_doors' && 'Tiba! Membuka pintu Lift...'}
+                {floorPov.phase === 'exit_lift' && 'Keluar dari Lift...'}
+                {floorPov.phase === 'to_vantage' && `Menuju sudut pandang Lt. ${floorPov.targetFloor}...`}
+              </span>
+            )}
+
+            {floorPov?.active && !floorPov.riding && (
+              <>
+                {floorPov.seated && (
+                  <button
+                    type="button"
+                    onClick={() => managerRef.current?.standUpFromChair()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/45 text-sky-200 text-[11px] font-semibold cursor-pointer transition-colors"
+                    title="Berdiri dari kursi (Esc atau WASD)"
+                  >
+                    <Armchair className="w-3 h-3 text-sky-300" />
+                    <span>{floorPov.seatLabel ?? 'Duduk'}</span>
+                    <span className="ml-1 pl-1.5 border-l border-sky-400/30 text-white">
+                      Berdiri
+                    </span>
+                  </button>
+                )}
+                <span className="hidden md:inline text-[10px] text-slate-400 pl-1.5 border-l border-slate-700/80">
+                  {floorPov.floor === 2
+                    ? 'Klik kursi duduk · Klik layar laptop · Klik lantai pindah'
+                    : 'Klik lantai pindah · Seret menoleh · WASD jalan'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => managerRef.current?.exitFloorPov(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium cursor-pointer transition-colors"
+                  title="Keluar dari mode POV (Esc)"
+                >
+                  <X className="w-3 h-3" />
+                  Keluar
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Quiet Toast Notification */}
       {toastMessage && (
@@ -391,7 +543,7 @@ export default function App() {
               ? 'bg-red-950/95 border-red-500 text-red-100'
               : dragHud.warning === 'step'
               ? 'bg-amber-950/95 border-amber-500 text-amber-100'
-              : 'bg-slate-950/95 border-rose-500/80 text-slate-100'
+              : 'bg-slate-950/95 border-sky-400/80 text-slate-100'
           }`}
           style={{
             left: Math.min(window.innerWidth - 230, Math.max(12, dragHud.screenX + 18)),
@@ -401,7 +553,7 @@ export default function App() {
           <div className="font-sans font-bold text-xs flex items-center gap-1.5">
             <span>{dragHud.code}</span>
             {dragHud.batchCount > 1 && (
-              <span className="px-1.5 py-0.5 rounded bg-rose-600/30 border border-rose-400/50 text-[10px]">
+              <span className="px-1.5 py-0.5 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 text-[10px]">
                 +{dragHud.batchCount - 1} grup
               </span>
             )}
@@ -417,7 +569,7 @@ export default function App() {
             {dragHud.distFromPrev > 0.04 && ` · Δ ${dragHud.stepsFromPrev.toFixed(1)} lkh`}
           </div>
           {(dragHud.snappedAxisX || dragHud.snappedAxisY) && (
-            <div className="text-rose-300 font-semibold mt-0.5">
+            <div className="text-sky-300 font-semibold mt-0.5">
               Snap sumbu tengah ({dragHud.snappedAxisX && dragHud.snappedAxisY ? '×' : dragHud.snappedAxisX ? 'X=0' : 'Y=0'})
             </div>
           )}
@@ -444,7 +596,14 @@ export default function App() {
         />
       )}
       {activeTab === 'dotbook' && <DotBookPanel />}
-      {activeTab === 'kamera' && <CameraWallPanel captureSnapshot={captureSnapshot} />}
+      {activeTab === 'kamera' && (
+        <CameraWallPanel
+          captureSnapshot={captureSnapshot}
+          floorPov={floorPov}
+          onEnterFloorPov={(floor) => managerRef.current?.goToFloorPov(floor)}
+          onExitFloorPov={() => managerRef.current?.exitFloorPov(true)}
+        />
+      )}
       {activeTab === 'bagikan' && <ShareViewerPanel />}
 
       {/* 10-Control ArrangeUs-Mapped Bottom Toolbar + Draggable Timeline & Undo/Redo */}
@@ -467,6 +626,19 @@ export default function App() {
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         onRecordVideo={handleRecordVideo}
+      />
+
+      {/* Animated Laptop Screen Pop-out Overlay (POV Lt. 2) */}
+      <LaptopScreenOverlay
+        popout={laptopPopout}
+        getSourceCanvas={() => managerRef.current?.getVideotronCanvas() ?? null}
+        forceRefreshSource={() => managerRef.current?.forceRefreshVideotron()}
+        videotronMode={videotronMode}
+        onChangeMode={(mode) => useCameraStore.getState().setVideotronMode(mode)}
+        isPlaying={isPlaying}
+        onTogglePlay={() => useFormationStore.getState().togglePlay()}
+        onCloseComplete={() => setLaptopPopout(null)}
+        closeRequestId={laptopCloseReqId}
       />
     </div>
   );

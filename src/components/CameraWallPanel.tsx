@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, Maximize2, RefreshCw, X } from 'lucide-react';
 import type { CameraPreset } from '../lib/types';
+import type { FloorPovState } from '../three/VaforSceneManager';
 import { useCameraStore } from '../store/useVaforStore';
 
 interface CameraWallPanelProps {
   captureSnapshot: (preset: CameraPreset) => string;
+  floorPov: FloorPovState | null;
+  onEnterFloorPov: (floor: 1 | 2) => void;
+  onExitFloorPov: () => void;
 }
 
 const WALL_CAMERAS: { id: CameraPreset; title: string; subtitle: string }[] = [
@@ -16,7 +20,12 @@ const WALL_CAMERAS: { id: CameraPreset; title: string; subtitle: string }[] = [
   { id: 'backstage', title: 'Area Backstage', subtitle: 'Daerah Persiapan Masuk' },
 ];
 
-export const CameraWallPanel: React.FC<CameraWallPanelProps> = ({ captureSnapshot }) => {
+export const CameraWallPanel: React.FC<CameraWallPanelProps> = ({
+  captureSnapshot,
+  floorPov,
+  onEnterFloorPov,
+  onExitFloorPov,
+}) => {
   const [snapshots, setSnapshots] = useState<Record<string, string>>({});
   const flyToPreset = useCameraStore((s) => s.flyToPreset);
   const setActiveTab = useCameraStore((s) => s.setActiveTab);
@@ -49,6 +58,11 @@ export const CameraWallPanel: React.FC<CameraWallPanelProps> = ({ captureSnapsho
     setSnapshots(next);
   };
 
+  const handleSelectFloorPov = (floor: 1 | 2) => {
+    setActiveTab('ruang3d');
+    onEnterFloorPov(floor);
+  };
+
   return (
     <div className="fixed inset-0 top-14 z-20 bg-slate-950 overflow-y-auto p-6 text-slate-100">
       <div className="max-w-6xl mx-auto space-y-5">
@@ -67,6 +81,63 @@ export const CameraWallPanel: React.FC<CameraWallPanelProps> = ({ captureSnapsho
             <RefreshCw className="w-3.5 h-3.5" />
             Segarkan Semua
           </button>
+        </div>
+
+        {/* Mode POV Lantai 1 & Lantai 2 (Naik / Turun via Lift) */}
+        <div className="rounded-xl border border-sky-400/35 bg-gradient-to-r from-sky-950/50 via-slate-900/90 to-indigo-950/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-sky-200">
+              <Eye className="w-4 h-4 text-[#38BDF8]" />
+              Mode POV Lantai (via Lift)
+              {floorPov?.active && (
+                <span className="px-2 py-0.5 rounded-full bg-[#38BDF8]/20 border border-sky-400/40 text-[10px] font-medium text-sky-200">
+                  Aktif · Lt. {floorPov.floor}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400">
+              Saat di dalam POV, klik lantai untuk berpindah sudut pandang. Perpindahan antar lantai otomatis melewati Lift kaca.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={Boolean(floorPov?.riding)}
+              onClick={() => handleSelectFloorPov(1)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                floorPov?.active && floorPov.floor === 1
+                  ? 'bg-[#38BDF8] text-[#082F49]'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
+              }`}
+            >
+              {floorPov?.active && floorPov.floor === 2 && <ArrowDown className="w-3.5 h-3.5 text-sky-300" />}
+              POV Lt. 1
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(floorPov?.riding)}
+              onClick={() => handleSelectFloorPov(2)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                floorPov?.active && floorPov.floor === 2
+                  ? 'bg-[#38BDF8] text-[#082F49]'
+                  : 'bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700'
+              }`}
+            >
+              {floorPov?.active && floorPov.floor === 1 && <ArrowUp className="w-3.5 h-3.5 text-sky-300" />}
+              POV Lt. 2
+            </button>
+            {floorPov?.active && (
+              <button
+                type="button"
+                onClick={onExitFloorPov}
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs text-slate-300 hover:text-white cursor-pointer transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                Keluar POV
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

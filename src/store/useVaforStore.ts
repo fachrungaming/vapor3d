@@ -281,6 +281,15 @@ interface FormationStoreState {
   updateMember: (id: string, partial: Partial<Personnel>) => void;
   deleteMember: (id: string) => void;
   createNewFormationProject: (title: string, participantCount: number, fieldW?: number, fieldH?: number, bpm?: number) => void;
+  createImportedFormationProject: (payload: {
+    title: string;
+    fieldW: number;
+    fieldH: number;
+    bpm: number;
+    members: Personnel[];
+    sets: FormationSet[];
+    sourceTag?: string;
+  }) => void;
   clearAllFormationsToManual: () => void;
   switchProject: (projectId: string) => void;
   deleteProject: (projectId: string) => void;
@@ -1013,6 +1022,54 @@ export const useFormationStore = create<FormationStoreState>((set, get) => ({
       savedProjects: nextLibrary,
     });
     s.setToast(`Formasi "${nextMeta.title}" siap (${nextMembers.length} peserta) — susun posisi manual.`);
+    get().saveToLocalStorage();
+  },
+
+  /**
+   * Creates a brand new Vafor3d Formation project seeded directly from an imported PDF reference file.
+   */
+  createImportedFormationProject: ({ title, fieldW, fieldH, bpm, members, sets, sourceTag = '#AcuanPDF' }) => {
+    const s = get();
+    const currSnap: StoredProjectSnapshot = {
+      meta: s.meta,
+      field: useFieldStore.getState().field,
+      members: s.members,
+      sets: s.sets,
+    };
+    const nextField: FieldConfig = { ...DEFAULT_FIELD_CONFIG, width: fieldW, height: fieldH };
+    const nextMeta: ProjectMeta = {
+      id: `vafor-import-${Date.now()}`,
+      title: title.trim() || `Formasi Acuan (${members.length} Peserta)`,
+      teamName: s.meta.teamName,
+      tags: [sourceTag],
+      bpm: Math.max(60, Math.min(180, bpm)),
+      updatedAt: new Date().toISOString(),
+      minSpacingThreshold: 0.8,
+      maxStepThreshold: 0.85,
+    };
+    const newSnap: StoredProjectSnapshot = {
+      meta: nextMeta,
+      field: nextField,
+      members,
+      sets,
+    };
+    const filtered = s.savedProjects.filter((p) => p.meta.id !== currSnap.meta.id);
+    const nextLibrary = [newSnap, currSnap, ...filtered].slice(0, 12);
+
+    useFieldStore.getState().replaceField(nextField);
+    set({
+      meta: nextMeta,
+      members,
+      sets,
+      activeSetIndex: 0,
+      selectedMemberIds: [],
+      transitionProgress: 1,
+      isPlaying: false,
+      historyPast: [],
+      historyFuture: [],
+      savedProjects: nextLibrary,
+    });
+    s.setToast(`Berhasil impor "${nextMeta.title}" — ${members.length} peserta, ${sets.length} step.`);
     get().saveToLocalStorage();
   },
 

@@ -23,6 +23,9 @@ import {
 import {
   createFieldCanvasTexture,
   createLabelSpriteTexture,
+  createOakWoodTexture,
+  createStandingSeamRoofTexture,
+  createTimberSoffitTexture,
   createWallConcreteTexture,
   drawVideotronWorkspace,
 } from './textures';
@@ -169,7 +172,16 @@ export class VaforSceneManager {
   private videotronTex: THREE.CanvasTexture;
   private videotronMesh: THREE.Mesh | null = null;
   private wallMat: THREE.MeshStandardMaterial | null = null;
+  private plazaMat: THREE.MeshStandardMaterial | null = null;
   private currentLighting: LightingMode = 'siang';
+
+  // Panoramic L1 <-> L2 Lift animation refs
+  private liftCabin: THREE.Group | null = null;
+  private liftDoorLeft: THREE.Mesh | null = null;
+  private liftDoorRight: THREE.Mesh | null = null;
+  private liftCable: THREE.Mesh | null = null;
+  private liftShaftTopY = MEZZ_Y + 3.0;
+  private liftCabinH = 2.38;
 
   // Camera transition & WASD state
   private transitionActive = false;
@@ -316,29 +328,29 @@ export class VaforSceneManager {
     this.hemiLight.position.set(0, HALL_H, 0);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff7ed, 1.8);
-    this.keyLight.position.set(10, 14, 8);
+    this.keyLight = new THREE.DirectionalLight(0xfffaf0, 1.95);
+    this.keyLight.position.set(18, 22, 12);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.camera.left = -16;
-    this.keyLight.shadow.camera.right = 16;
-    this.keyLight.shadow.camera.top = 16;
-    this.keyLight.shadow.camera.bottom = -16;
+    this.keyLight.shadow.camera.left = -22;
+    this.keyLight.shadow.camera.right = 22;
+    this.keyLight.shadow.camera.top = 22;
+    this.keyLight.shadow.camera.bottom = -22;
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 42;
+    this.keyLight.shadow.camera.far = 64;
     this.keyLight.shadow.bias = -0.0005;
-    this.keyLight.shadow.normalBias = 0.025;
+    this.keyLight.shadow.normalBias = 0.03;
     this.scene.add(this.keyLight);
 
     this.fillLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
     this.fillLight.position.set(-12, 9, -8);
     this.scene.add(this.fillLight);
 
-    // Overhead indoor training lights
+    // Overhead canopy lights positioned strictly under the U-shaped mezzanine roof
     const positions: [number, number, number][] = [
-      [-8, HALL_H - 1.1, -4],
-      [8, HALL_H - 1.1, -4],
-      [0, HALL_H - 1.1, 4],
+      [-12.5, HALL_H - 1.0, 1.5],
+      [12.5, HALL_H - 1.0, 1.5],
+      [0, HALL_H - 1.0, 10.2],
     ];
     positions.forEach(([x, y, z]) => {
       const pl = new THREE.PointLight(0xe0f2fe, 0.8, 32, 1.2);
@@ -351,18 +363,18 @@ export class VaforSceneManager {
   public setLightingMode(mode: LightingMode): void {
     this.currentLighting = mode;
     const isDay = mode === 'siang';
-    const bgHex = isDay ? 0xcbd5e1 : 0x0b1220;
+    const bgHex = isDay ? 0xe4e9ef : 0x0b1220;
     this.scene.background = new THREE.Color(bgHex);
     (this.scene.fog as THREE.FogExp2).color.setHex(bgHex);
-    (this.scene.fog as THREE.FogExp2).density = isDay ? 0.009 : 0.014;
+    (this.scene.fog as THREE.FogExp2).density = isDay ? 0.0055 : 0.014;
 
-    this.hemiLight.intensity = isDay ? 0.95 : 0.4;
-    this.hemiLight.color.setHex(isDay ? 0xdbeafe : 0x38bdf8);
-    this.keyLight.intensity = isDay ? 1.8 : 0.65;
-    this.keyLight.color.setHex(isDay ? 0xfff7ed : 0xbfdbfe);
-    this.fillLight.intensity = isDay ? 0.65 : 0.35;
+    this.hemiLight.intensity = isDay ? 1.05 : 0.4;
+    this.hemiLight.color.setHex(isDay ? 0xf1f5f9 : 0x38bdf8);
+    this.keyLight.intensity = isDay ? 1.95 : 0.65;
+    this.keyLight.color.setHex(isDay ? 0xfffaf0 : 0xbfdbfe);
+    this.fillLight.intensity = isDay ? 0.7 : 0.35;
     this.spotLights.forEach((pl) => {
-      pl.intensity = isDay ? 0.6 : 1.75;
+      pl.intensity = isDay ? 0.45 : 1.75;
       pl.color.setHex(isDay ? 0xf8fafc : 0x7dd3fc);
     });
 
@@ -371,26 +383,68 @@ export class VaforSceneManager {
       this.wallMat.map = createWallConcreteTexture(isDay, this.maxAniso);
       this.wallMat.needsUpdate = true;
     }
+    if (this.plazaMat) {
+      this.plazaMat.color.setHex(isDay ? 0xe6e8eb : 0x0f172a);
+    }
     this.lastFieldKey = ''; // force field texture refresh
   }
 
   private buildArchitecture(): void {
     const wallTex = createWallConcreteTexture(true, this.maxAniso);
-    this.wallMat = new THREE.MeshStandardMaterial({
+    const wallMat = new THREE.MeshStandardMaterial({
       map: wallTex,
-      roughness: 0.85,
-      metalness: 0.04,
+      roughness: 0.84,
+      metalness: 0.03,
       side: THREE.FrontSide,
     });
+    this.wallMat = wallMat;
     const steelMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      roughness: 0.32,
-      metalness: 0.82,
+      color: 0x262c34,
+      roughness: 0.36,
+      metalness: 0.78,
+    });
+    const oakTex = createOakWoodTexture(this.maxAniso);
+    const oakDeckMat = new THREE.MeshStandardMaterial({
+      map: oakTex,
+      roughness: 0.62,
+      metalness: 0.05,
     });
     const deckMat = new THREE.MeshStandardMaterial({
       color: 0x263142,
       roughness: 0.48,
       metalness: 0.25,
+    });
+    const seamRoofSouthTex = createStandingSeamRoofTexture(this.maxAniso);
+    const seamRoofWingTex = createStandingSeamRoofTexture(this.maxAniso);
+    seamRoofWingTex.center.set(0.5, 0.5);
+    seamRoofWingTex.rotation = Math.PI / 2;
+    seamRoofWingTex.repeat.set(2, 4);
+
+    const roofSouthMat = new THREE.MeshStandardMaterial({
+      map: seamRoofSouthTex,
+      roughness: 0.46,
+      metalness: 0.62,
+    });
+    const roofWingMat = new THREE.MeshStandardMaterial({
+      map: seamRoofWingTex,
+      roughness: 0.46,
+      metalness: 0.62,
+    });
+    const soffitTex = createTimberSoffitTexture(this.maxAniso);
+    const soffitMat = new THREE.MeshStandardMaterial({
+      map: soffitTex,
+      roughness: 0.72,
+      metalness: 0.04,
+    });
+    const timberBeamMat = new THREE.MeshStandardMaterial({
+      color: 0xa47449,
+      roughness: 0.68,
+      metalness: 0.04,
+    });
+    const parapetMat = new THREE.MeshStandardMaterial({
+      color: 0x3b424c,
+      roughness: 0.42,
+      metalness: 0.66,
     });
     const glassMat = new THREE.MeshStandardMaterial({
       color: 0x93c5fd,
@@ -401,82 +455,358 @@ export class VaforSceneManager {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    const windowGlassMat = new THREE.MeshStandardMaterial({
+      color: 0xbfd8ee,
+      roughness: 0.06,
+      metalness: 0.15,
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
     const redTrimMat = new THREE.MeshStandardMaterial({
       color: 0xdc2626,
       roughness: 0.38,
       metalness: 0.2,
     });
 
-    // Base sub-floor beneath field so nothing ever leaks below y=0
+    // Large sunlit architectural concrete site plaza beneath the arena
+    this.plazaMat = new THREE.MeshStandardMaterial({ color: 0xe6e8eb, roughness: 0.92, metalness: 0.02 });
+    const plazaFloor = new THREE.Mesh(new THREE.PlaneGeometry(160, 160), this.plazaMat);
+    plazaFloor.rotation.x = -Math.PI / 2;
+    plazaFloor.position.y = -0.22;
+    plazaFloor.receiveShadow = true;
+    this.hallGroup.add(plazaFloor);
+
+    // Base sub-floor slab beneath field so nothing ever leaks below y=0
     const subFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(HALL_W + 2, 0.3, HALL_D + 2),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 })
+      new THREE.BoxGeometry(HALL_W + 1.2, 0.3, HALL_D + 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xd6d3cd, roughness: 0.88 })
     );
     subFloor.position.y = -0.16;
     subFloor.receiveShadow = true;
     this.hallGroup.add(subFloor);
 
-    // Outer walls (2.0x height)
+    // ─── PRECAST CONCRETE WALLS + TALL INDUSTRIAL MULLION WINDOWS ───
+    // Solid rear wall behind curved Videotron (-Z)
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, HALL_H, 0.4), this.wallMat);
     backWall.position.set(0, HALL_H / 2, -HALL_D / 2);
     backWall.receiveShadow = true;
-    const frontWall = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, HALL_H, 0.4), this.wallMat);
-    frontWall.position.set(0, HALL_H / 2, HALL_D / 2);
-    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, HALL_H, HALL_D), this.wallMat);
-    leftWall.position.set(-HALL_W / 2, HALL_H / 2, 0);
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, HALL_H, HALL_D), this.wallMat);
-    rightWall.position.set(HALL_W / 2, HALL_H / 2, 0);
-    this.hallGroup.add(backWall, frontWall, leftWall, rightWall);
+    backWall.castShadow = true;
+    this.hallGroup.add(backWall);
 
-    // Roof ceiling & steel trusses
-    const roof = new THREE.Mesh(
-      new THREE.BoxGeometry(HALL_W + 0.6, 0.35, HALL_D + 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.88 })
-    );
-    roof.position.y = HALL_H;
-    this.hallGroup.add(roof);
+    // Helper: build architectural mullion window bay
+    const addWindowBay = (
+      x: number,
+      z: number,
+      span: number,
+      sillY: number,
+      topY: number,
+      alongZ: boolean
+    ) => {
+      const h = topY - sillY;
+      const wg = new THREE.Group();
+      wg.position.set(x, sillY + h / 2, z);
+      if (alongZ) wg.rotation.y = Math.PI / 2;
 
-    for (let z = -10; z <= 10; z += 5) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(HALL_W - 0.5, 0.38, 0.28), steelMat);
-      beam.position.set(0, HALL_H - 0.35, z);
-      const ledStrip = new THREE.Mesh(
-        new THREE.BoxGeometry(HALL_W - 8, 0.06, 0.14),
-        new THREE.MeshBasicMaterial({ color: 0xf0f9ff })
-      );
-      ledStrip.position.set(0, HALL_H - 0.56, z);
-      this.hallGroup.add(beam, ledStrip);
-    }
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(span, h), windowGlassMat);
+      pane.renderOrder = 4;
+      wg.add(pane);
 
-    // Perimeter columns (kept tightly against walls so Mezzanine sightlines stay clear)
-    for (const sx of [-1, 1]) {
-      for (const z of [-11, -3.5, 4, 11]) {
-        const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, HALL_H, 0.55), steelMat);
-        col.position.set(sx * (HALL_W / 2 - 0.38), HALL_H / 2, z);
-        col.castShadow = true;
-        this.hallGroup.add(col);
+      // Perimeter dark-steel frame
+      const frameD = 0.24;
+      const topF = new THREE.Mesh(new THREE.BoxGeometry(span + 0.1, 0.14, frameD), steelMat);
+      topF.position.y = h / 2;
+      const botF = new THREE.Mesh(new THREE.BoxGeometry(span + 0.1, 0.14, frameD), steelMat);
+      botF.position.y = -h / 2;
+      wg.add(topF, botF);
+
+      // Vertical mullions
+      const vCount = Math.max(2, Math.round(span / 1.55));
+      for (let i = 0; i <= vCount; i++) {
+        const px = -span / 2 + (i / vCount) * span;
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.09, h, 0.18), steelMat);
+        m.position.x = px;
+        wg.add(m);
       }
-    }
+      // Horizontal transoms
+      const hCount = 3;
+      for (let j = 1; j < hCount; j++) {
+        const py = -h / 2 + (j / hCount) * h;
+        const t = new THREE.Mesh(new THREE.BoxGeometry(span, 0.08, 0.15), steelMat);
+        t.position.y = py;
+        wg.add(t);
+      }
 
-    // ─── LANTAI 2: U-SHAPED MEZZANINE OBSERVATION DECK (~50% area of L1) ───
-    // Opens toward the rear Videotron wall (-Z) and overlooks the central training field void!
+      this.hallGroup.add(wg);
+    };
+
+    // Helper: build side wall (along Z) with precast piers + 3 tall daylight windows
+    const buildSideWall = (sx: -1 | 1) => {
+      const wx = sx * (HALL_W / 2);
+      // Lower apron + upper lintel beam running full depth
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.6, HALL_D), wallMat);
+      apron.position.set(wx, 0.8, 0);
+      apron.receiveShadow = true;
+      apron.castShadow = true;
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.6, HALL_D), wallMat);
+      lintel.position.set(wx, HALL_H - 0.8, 0);
+      lintel.receiveShadow = true;
+      lintel.castShadow = true;
+      this.hallGroup.add(apron, lintel);
+
+      const piers: [number, number][] = [
+        [-13.0, -10.2],
+        [-5.6, -3.2],
+        [2.2, 4.6],
+        [9.6, 13.0],
+      ];
+      piers.forEach(([z0, z1]) => {
+        const d = z1 - z0;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.42, HALL_H - 3.2, d), wallMat);
+        p.position.set(wx, HALL_H / 2, (z0 + z1) / 2);
+        p.receiveShadow = true;
+        p.castShadow = true;
+        this.hallGroup.add(p);
+      });
+
+      const bays: [number, number][] = [
+        [-10.2, -5.6],
+        [-3.2, 2.2],
+        [4.6, 9.6],
+      ];
+      bays.forEach(([z0, z1]) => {
+        addWindowBay(wx, (z0 + z1) / 2, z1 - z0, 1.6, HALL_H - 1.6, true);
+      });
+    };
+    buildSideWall(-1);
+    buildSideWall(1);
+
+    // Front/South wall (+Z) with precast piers + 3 tall vertical exterior windows
+    const frontApron = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 1.6, 0.42), wallMat);
+    frontApron.position.set(0, 0.8, HALL_D / 2);
+    frontApron.receiveShadow = true;
+    const frontLintel = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 1.6, 0.42), wallMat);
+    frontLintel.position.set(0, HALL_H - 0.8, HALL_D / 2);
+    this.hallGroup.add(frontApron, frontLintel);
+
+    const southPiers: [number, number][] = [
+      [-15.0, -11.4],
+      [-7.2, -4.4],
+      [4.4, 7.2],
+      [11.4, 15.0],
+    ];
+    southPiers.forEach(([x0, x1]) => {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, HALL_H - 3.2, 0.42), wallMat);
+      p.position.set((x0 + x1) / 2, HALL_H / 2, HALL_D / 2);
+      p.receiveShadow = true;
+      p.castShadow = true;
+      this.hallGroup.add(p);
+    });
+    const southBays: [number, number][] = [
+      [-11.4, -7.2],
+      [-4.4, 4.4],
+      [7.2, 11.4],
+    ];
+    southBays.forEach(([x0, x1]) => {
+      addWindowBay((x0 + x1) / 2, HALL_D / 2, x1 - x0, 1.6, HALL_H - 1.6, false);
+    });
+
+    // Shared U-shaped Mezzanine dimensions (single source of truth for deck + roof)
     const mezzThickness = 0.28;
     const southW = HALL_W - 0.4;
     const southD = 5.4;
     const wingW = 4.6;
     const wingD = 12.2;
+    const wingCenterZ = 1.4;
 
-    const mezzSouth = new THREE.Mesh(new THREE.BoxGeometry(southW, mezzThickness, southD), deckMat);
+    const southInnerZ = HALL_D / 2 - southD - 0.2;
+    const leftInnerX = -HALL_W / 2 + wingW + 0.2;
+    const rightInnerX = HALL_W / 2 - wingW - 0.2;
+    const wingNorthZ = wingCenterZ - wingD / 2;
+
+    // ─── STANDING-SEAM COURTYARD U-SHAPED ROOF (Open sky above central field) ───
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xfefce8 });
+    const roofGroup = new THREE.Group();
+    const roofThick = 0.36;
+    const eaveOverhang = 0.45;
+
+    const southOuterZ = HALL_D / 2 + eaveOverhang;
+    const southRoofW = HALL_W + eaveOverhang * 2;
+    const southRoofD = southOuterZ - southInnerZ;
+    const southRoofCenterZ = (southOuterZ + southInnerZ) / 2;
+
+    const wingOuterX = HALL_W / 2 + eaveOverhang;
+    const wingRoofW = wingOuterX - rightInnerX;
+    const wingRoofD = southInnerZ - wingNorthZ;
+    const wingRoofCenterZ = (southInnerZ + wingNorthZ) / 2;
+
+    // Main standing-seam charcoal metal roof decks
+    const roofSouth = new THREE.Mesh(
+      new THREE.BoxGeometry(southRoofW, roofThick, southRoofD),
+      roofSouthMat
+    );
+    roofSouth.position.set(0, HALL_H, southRoofCenterZ);
+    roofSouth.castShadow = true;
+    roofSouth.receiveShadow = true;
+
+    const roofLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(wingRoofW, roofThick, wingRoofD),
+      roofWingMat
+    );
+    roofLeft.position.set(-wingOuterX + wingRoofW / 2, HALL_H, wingRoofCenterZ);
+    roofLeft.castShadow = true;
+    roofLeft.receiveShadow = true;
+
+    const roofRight = new THREE.Mesh(
+      new THREE.BoxGeometry(wingRoofW, roofThick, wingRoofD),
+      roofWingMat
+    );
+    roofRight.position.set(wingOuterX - wingRoofW / 2, HALL_H, wingRoofCenterZ);
+    roofRight.castShadow = true;
+    roofRight.receiveShadow = true;
+    roofGroup.add(roofSouth, roofLeft, roofRight);
+
+    // Warm timber soffit lining directly underneath the U-shaped roof slabs
+    const soffitSouth = new THREE.Mesh(
+      new THREE.BoxGeometry(southRoofW - 0.1, 0.06, southRoofD - 0.1),
+      soffitMat
+    );
+    soffitSouth.position.set(0, HALL_H - roofThick / 2 - 0.03, southRoofCenterZ);
+    const soffitLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(wingRoofW - 0.1, 0.06, wingRoofD - 0.05),
+      soffitMat
+    );
+    soffitLeft.position.set(-wingOuterX + wingRoofW / 2, HALL_H - roofThick / 2 - 0.03, wingRoofCenterZ);
+    const soffitRight = new THREE.Mesh(
+      new THREE.BoxGeometry(wingRoofW - 0.1, 0.06, wingRoofD - 0.05),
+      soffitMat
+    );
+    soffitRight.position.set(wingOuterX - wingRoofW / 2, HALL_H - roofThick / 2 - 0.03, wingRoofCenterZ);
+    roofGroup.add(soffitSouth, soffitLeft, soffitRight);
+
+    // Raised outer metal parapet coping flashing around the building roof
+    const addParapet = (w: number, d: number, x: number, z: number) => {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w, 0.42, d), parapetMat);
+      cap.position.set(x, HALL_H + roofThick / 2 + 0.12, z);
+      cap.castShadow = true;
+      roofGroup.add(cap);
+    };
+    addParapet(southRoofW + 0.12, 0.34, 0, southOuterZ - 0.1);
+    addParapet(0.34, HALL_D + eaveOverhang * 2, -wingOuterX + 0.1, 0);
+    addParapet(0.34, HALL_D + eaveOverhang * 2, wingOuterX - 0.1, 0);
+    // Clean slim north parapet coping framing top of Videotron wall (no roof blocking field sky!)
+    addParapet(HALL_W + eaveOverhang * 2, 0.48, 0, -HALL_D / 2 - 0.08);
+
+    // Sleek framed skylight hatches on the left & right wing roof decks (matching reference photo)
+    const addRoofSkylight = (x: number, z: number, w: number, d: number) => {
+      const sg = new THREE.Group();
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.22, d + 0.24), parapetMat);
+      const pane = new THREE.Mesh(
+        new THREE.BoxGeometry(w, 0.08, d),
+        new THREE.MeshStandardMaterial({
+          color: 0xbdd7ee,
+          roughness: 0.08,
+          metalness: 0.25,
+          transparent: true,
+          opacity: 0.72,
+        })
+      );
+      pane.position.y = 0.11;
+      sg.add(curb, pane);
+      sg.position.set(x, HALL_H + roofThick / 2 + 0.06, z);
+      roofGroup.add(sg);
+    };
+    addRoofSkylight(-13.1, 0.6, 1.5, 2.8);
+    addRoofSkylight(13.1, 0.6, 1.5, 2.8);
+
+    // Metallic fascia & warm crimson accent lining along the inner U void edge
+    const fasciaH = 0.44;
+    const fasciaT = 0.18;
+    const voidSpanW = rightInnerX - leftInnerX;
+
+    const addRoofEdgeTrim = (w: number, d: number, x: number, z: number) => {
+      const fascia = new THREE.Mesh(new THREE.BoxGeometry(w, fasciaH, d), parapetMat);
+      fascia.position.set(x, HALL_H - 0.02, z);
+      const accent = new THREE.Mesh(
+        new THREE.BoxGeometry(w + (w < d ? 0.04 : 0), 0.09, d + (d < w ? 0.04 : 0)),
+        redTrimMat
+      );
+      accent.position.set(x, HALL_H - fasciaH / 2 + 0.05, z);
+      roofGroup.add(fascia, accent);
+    };
+
+    // Inner U void edges & north wing tips
+    addRoofEdgeTrim(voidSpanW + fasciaT * 2, fasciaT, 0, southInnerZ + fasciaT / 2);
+    addRoofEdgeTrim(fasciaT, wingRoofD, leftInnerX - fasciaT / 2, wingRoofCenterZ);
+    addRoofEdgeTrim(fasciaT, wingRoofD, rightInnerX + fasciaT / 2, wingRoofCenterZ);
+    addRoofEdgeTrim(wingRoofW, fasciaT, -wingOuterX + wingRoofW / 2, wingNorthZ + fasciaT / 2);
+    addRoofEdgeTrim(wingRoofW, fasciaT, wingOuterX - wingRoofW / 2, wingNorthZ + fasciaT / 2);
+
+    // Exposed warm oak timber rafters & soft linear LED strips tucked beneath U-shaped roof
+    const southLed = new THREE.Mesh(
+      new THREE.BoxGeometry(HALL_W - 3.6, 0.06, 0.16),
+      ledMat
+    );
+    southLed.position.set(0, HALL_H - 0.54, HALL_D / 2 - southD / 2 - 0.2);
+    roofGroup.add(southLed);
+
+    for (let x = -12; x <= 12; x += 4.8) {
+      const rafter = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, southD - 0.25), timberBeamMat);
+      rafter.position.set(x, HALL_H - 0.38, HALL_D / 2 - southD / 2 - 0.15);
+      roofGroup.add(rafter);
+    }
+
+    for (const sx of [-1, 1]) {
+      const wingCx = sx * (HALL_W / 2 - wingW / 2 - 0.2);
+      const wingLed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.16, 0.06, wingRoofD - 1.4),
+        ledMat
+      );
+      wingLed.position.set(wingCx, HALL_H - 0.54, wingRoofCenterZ);
+      roofGroup.add(wingLed);
+
+      for (const rz of [-3.8, -0.8, 2.2, 5.2]) {
+        const rafter = new THREE.Mesh(new THREE.BoxGeometry(wingW - 0.25, 0.34, 0.28), timberBeamMat);
+        rafter.position.set(wingCx, HALL_H - 0.38, rz);
+        roofGroup.add(rafter);
+      }
+    }
+
+    this.hallGroup.add(roofGroup);
+
+    // Exposed architectural steel pilasters (exterior & interior framing)
+    for (const sx of [-1, 1]) {
+      for (const z of [-12.9, -4.4, 3.4, 12.9]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.56, HALL_H, 0.56), steelMat);
+        col.position.set(sx * (HALL_W / 2), HALL_H / 2, z);
+        col.castShadow = true;
+        this.hallGroup.add(col);
+      }
+    }
+    for (const sx of [-5.8, 5.8]) {
+      const scol = new THREE.Mesh(new THREE.BoxGeometry(0.56, HALL_H, 0.56), steelMat);
+      scol.position.set(sx, HALL_H / 2, HALL_D / 2);
+      scol.castShadow = true;
+      this.hallGroup.add(scol);
+    }
+
+    // ─── LANTAI 2: WARM OAK U-SHAPED MEZZANINE OBSERVATION DECK (~50% area of L1) ───
+    // Opens toward the rear Videotron wall (-Z) and overlooks the central training field void!
+    const mezzSouth = new THREE.Mesh(new THREE.BoxGeometry(southW, mezzThickness, southD), oakDeckMat);
     mezzSouth.position.set(0, MEZZ_Y - mezzThickness / 2, HALL_D / 2 - southD / 2 - 0.2);
     mezzSouth.receiveShadow = true;
     mezzSouth.castShadow = true;
 
-    const mezzLeft = new THREE.Mesh(new THREE.BoxGeometry(wingW, mezzThickness, wingD), deckMat);
-    mezzLeft.position.set(-HALL_W / 2 + wingW / 2 + 0.2, MEZZ_Y - mezzThickness / 2, 1.4);
+    const mezzLeft = new THREE.Mesh(new THREE.BoxGeometry(wingW, mezzThickness, wingD), oakDeckMat);
+    mezzLeft.position.set(-HALL_W / 2 + wingW / 2 + 0.2, MEZZ_Y - mezzThickness / 2, wingCenterZ);
     mezzLeft.receiveShadow = true;
+    mezzLeft.castShadow = true;
 
-    const mezzRight = new THREE.Mesh(new THREE.BoxGeometry(wingW, mezzThickness, wingD), deckMat);
-    mezzRight.position.set(HALL_W / 2 - wingW / 2 - 0.2, MEZZ_Y - mezzThickness / 2, 1.4);
+    const mezzRight = new THREE.Mesh(new THREE.BoxGeometry(wingW, mezzThickness, wingD), oakDeckMat);
+    mezzRight.position.set(HALL_W / 2 - wingW / 2 - 0.2, MEZZ_Y - mezzThickness / 2, wingCenterZ);
     mezzRight.receiveShadow = true;
+    mezzRight.castShadow = true;
 
     this.hallGroup.add(mezzSouth, mezzLeft, mezzRight);
 
@@ -526,22 +856,241 @@ export class VaforSceneManager {
       this.hallGroup.add(strut);
     }
 
-    // Access staircase connecting L1 <-> L2 along the left inner corner
-    const stairGroup = new THREE.Group();
-    const steps = 14;
-    for (let i = 0; i < steps; i++) {
-      const t = i / steps;
-      const tread = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.09, 0.38), steelMat);
-      tread.position.set(0, t * MEZZ_Y + 0.2, -t * 5.2);
-      stairGroup.add(tread);
+    // ─── PANORAMIC GLASS ELEVATOR / LIFT (Connects L1 <-> L2 Left Mezzanine) ───
+    const liftW = 2.2;
+    const liftD = 2.0;
+    const liftX = -HALL_W / 2 + 1.5; // flush near left wall, clear of column & central field
+    const liftZ = wingNorthZ - liftD / 2 - 0.05; // docks straight onto left mezzanine north edge
+    const shaftH = MEZZ_Y + 3.05;
+    const cabH = 2.38;
+    const cabW = liftW - 0.24;
+    const cabD = liftD - 0.24;
+    this.liftShaftTopY = shaftH;
+    this.liftCabinH = cabH;
+
+    const liftGroup = new THREE.Group();
+    liftGroup.position.set(liftX, 0, liftZ);
+
+    const brushedMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.18,
+      metalness: 0.92,
+    });
+    const liftCapMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      roughness: 0.38,
+      metalness: 0.72,
+    });
+    const liftGlassMat = glassMat.clone();
+    liftGlassMat.opacity = 0.24;
+    const cabDoorGlassMat = glassMat.clone();
+    cabDoorGlassMat.opacity = 0.36;
+
+    // Concrete foundation pad
+    const pitBase = new THREE.Mesh(
+      new THREE.BoxGeometry(liftW + 0.32, 0.08, liftD + 0.32),
+      liftCapMat
+    );
+    pitBase.position.y = 0.04;
+    pitBase.receiveShadow = true;
+    liftGroup.add(pitBase);
+
+    // 4 Corner steel vertical columns
+    const colSize = 0.12;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const col = new THREE.Mesh(
+          new THREE.BoxGeometry(colSize, shaftH, colSize),
+          steelMat
+        );
+        col.position.set(sx * (liftW / 2 - colSize / 2), shaftH / 2, sz * (liftD / 2 - colSize / 2));
+        col.castShadow = true;
+        liftGroup.add(col);
+      }
     }
-    stairGroup.position.set(-HALL_W / 2 + 1.8, 0, 1.0);
-    this.hallGroup.add(stairGroup);
+
+    // Horizontal steel frame rings at floor levels & top
+    const ringHeights = [0.12, MEZZ_Y / 2, MEZZ_Y - 0.1, MEZZ_Y + 2.28, shaftH - 0.08];
+    for (const ry of ringHeights) {
+      const beamBack = new THREE.Mesh(new THREE.BoxGeometry(liftW, 0.1, 0.1), steelMat);
+      beamBack.position.set(0, ry, -liftD / 2 + 0.05);
+      const beamLeft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, liftD), steelMat);
+      beamLeft.position.set(-liftW / 2 + 0.05, ry, 0);
+      const beamRight = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, liftD), steelMat);
+      beamRight.position.set(liftW / 2 - 0.05, ry, 0);
+      liftGroup.add(beamBack, beamLeft, beamRight);
+
+      // Keep south (+Z) doorway open at L1 & L2 landing interiors
+      if (ry !== MEZZ_Y / 2) {
+        const beamFront = new THREE.Mesh(new THREE.BoxGeometry(liftW, 0.1, 0.1), steelMat);
+        beamFront.position.set(0, ry, liftD / 2 - 0.05);
+        liftGroup.add(beamFront);
+      }
+    }
+
+    // Top mechanical penthouse motor cap + crimson accent band
+    const topCap = new THREE.Mesh(
+      new THREE.BoxGeometry(liftW + 0.24, 0.32, liftD + 0.24),
+      liftCapMat
+    );
+    topCap.position.y = shaftH + 0.14;
+    topCap.castShadow = true;
+    const capTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(liftW + 0.28, 0.06, liftD + 0.28),
+      redTrimMat
+    );
+    capTrim.position.y = shaftH + 0.01;
+    liftGroup.add(topCap, capTrim);
+
+    // Panoramic shaft glass panels (left, right, back)
+    const backPane = new THREE.Mesh(new THREE.PlaneGeometry(liftW - 0.14, shaftH - 0.2), liftGlassMat);
+    backPane.position.set(0, shaftH / 2, -liftD / 2 + 0.04);
+    backPane.renderOrder = 5;
+    const leftPane = new THREE.Mesh(new THREE.PlaneGeometry(liftD - 0.14, shaftH - 0.2), liftGlassMat);
+    leftPane.position.set(-liftW / 2 + 0.04, shaftH / 2, 0);
+    leftPane.rotation.y = Math.PI / 2;
+    leftPane.renderOrder = 5;
+    const rightPane = new THREE.Mesh(new THREE.PlaneGeometry(liftD - 0.14, shaftH - 0.2), liftGlassMat);
+    rightPane.position.set(liftW / 2 - 0.04, shaftH / 2, 0);
+    rightPane.rotation.y = Math.PI / 2;
+    rightPane.renderOrder = 5;
+    liftGroup.add(backPane, leftPane, rightPane);
+
+    // Twin vertical guide rails inside shaft (back-left & back-right)
+    for (const sx of [-1, 1]) {
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, shaftH - 0.2, 8), brushedMat);
+      rail.position.set(sx * (liftW / 2 - 0.14), shaftH / 2, -liftD / 2 + 0.16);
+      liftGroup.add(rail);
+    }
+
+    // Dynamic hoisting steel cable from top pulley to cabin roof
+    this.liftCable = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.024, 1, 8),
+      brushedMat
+    );
+    this.liftCable.position.set(0, shaftH - 1, -0.05);
+    liftGroup.add(this.liftCable);
+
+    // Landing aprons & floor indicator plaques (L1 & L2) on +Z face connecting to mezzanine
+    const makeFloorPlaque = (label: string) => {
+      const c = document.createElement('canvas');
+      c.width = 192;
+      c.height = 64;
+      const ctx = c.getContext('2d')!;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = '#ff2e63';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, c.width / 2, c.height / 2 + 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = this.maxAniso;
+      return new THREE.Mesh(
+        new THREE.PlaneGeometry(0.82, 0.28),
+        new THREE.MeshBasicMaterial({ map: tex })
+      );
+    };
+
+    const l1Sill = new THREE.Mesh(new THREE.BoxGeometry(liftW - 0.08, 0.06, 0.36), brushedMat);
+    l1Sill.position.set(0, 0.07, liftD / 2 + 0.12);
+    const l1Plaque = makeFloorPlaque('L1 • LIFT');
+    l1Plaque.position.set(0, 2.52, liftD / 2 + 0.06);
+    liftGroup.add(l1Sill, l1Plaque);
+
+    const l2Apron = new THREE.Mesh(new THREE.BoxGeometry(liftW - 0.04, 0.18, 0.42), deckMat);
+    l2Apron.position.set(0, MEZZ_Y - 0.09, liftD / 2 + 0.16);
+    const l2Trim = new THREE.Mesh(new THREE.BoxGeometry(liftW - 0.08, 0.08, 0.1), redTrimMat);
+    l2Trim.position.set(0, MEZZ_Y - 0.04, liftD / 2 + 0.36);
+    const l2Plaque = makeFloorPlaque('L2 • LIFT');
+    l2Plaque.position.set(0, MEZZ_Y + 2.48, liftD / 2 + 0.06);
+    liftGroup.add(l2Apron, l2Trim, l2Plaque);
+
+    // ── Animated Panoramic Lift Cabin ──
+    const cabin = new THREE.Group();
+    const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.14, cabD), deckMat);
+    cabFloor.position.y = 0.07;
+    cabFloor.castShadow = true;
+    const cabMatInlay = new THREE.Mesh(
+      new THREE.BoxGeometry(cabW - 0.22, 0.02, cabD - 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 })
+    );
+    cabMatInlay.position.y = 0.15;
+
+    const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(cabW, 0.12, cabD), liftCapMat);
+    cabRoof.position.y = cabH - 0.06;
+    const cabLight = new THREE.Mesh(
+      new THREE.BoxGeometry(cabW - 0.5, 0.04, cabD - 0.5),
+      new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+    );
+    cabLight.position.y = cabH - 0.13;
+    const cabBand = new THREE.Mesh(new THREE.BoxGeometry(cabW + 0.04, 0.06, cabD + 0.04), redTrimMat);
+    cabBand.position.y = cabH - 0.02;
+
+    cabin.add(cabFloor, cabMatInlay, cabRoof, cabLight, cabBand);
+
+    // Cabin corner mullions
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, cabH - 0.2, 0.06), brushedMat);
+        post.position.set(sx * (cabW / 2 - 0.04), cabH / 2, sz * (cabD / 2 - 0.04));
+        cabin.add(post);
+      }
+    }
+
+    // Cabin glass side & back walls
+    const cabBack = new THREE.Mesh(new THREE.PlaneGeometry(cabW - 0.1, cabH - 0.28), liftGlassMat);
+    cabBack.position.set(0, cabH / 2, -cabD / 2 + 0.03);
+    cabBack.renderOrder = 6;
+    const cabLeft = new THREE.Mesh(new THREE.PlaneGeometry(cabD - 0.1, cabH - 0.28), liftGlassMat);
+    cabLeft.position.set(-cabW / 2 + 0.03, cabH / 2, 0);
+    cabLeft.rotation.y = Math.PI / 2;
+    cabLeft.renderOrder = 6;
+    const cabRight = new THREE.Mesh(new THREE.PlaneGeometry(cabD - 0.1, cabH - 0.28), liftGlassMat);
+    cabRight.position.set(cabW / 2 - 0.03, cabH / 2, 0);
+    cabRight.rotation.y = Math.PI / 2;
+    cabRight.renderOrder = 6;
+    cabin.add(cabBack, cabLeft, cabRight);
+
+    // Interior stainless handrail along back wall
+    const handrail = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, cabW - 0.36, 8), brushedMat);
+    handrail.rotation.z = Math.PI / 2;
+    handrail.position.set(0, 1.0, -cabD / 2 + 0.14);
+    cabin.add(handrail);
+
+    // Sliding double glass doors on +Z landing face
+    const doorW = (cabW - 0.14) / 2;
+    const doorH = cabH - 0.3;
+    const doorGeo = new THREE.BoxGeometry(doorW, doorH, 0.035);
+    this.liftDoorLeft = new THREE.Mesh(doorGeo, cabDoorGlassMat);
+    this.liftDoorLeft.position.set(-doorW / 2, 0.14 + doorH / 2, cabD / 2 - 0.03);
+    this.liftDoorLeft.renderOrder = 6;
+    this.liftDoorRight = new THREE.Mesh(doorGeo, cabDoorGlassMat);
+    this.liftDoorRight.position.set(doorW / 2, 0.14 + doorH / 2, cabD / 2 - 0.03);
+    this.liftDoorRight.renderOrder = 6;
+    cabin.add(this.liftDoorLeft, this.liftDoorRight);
+
+    cabin.position.y = 0.06;
+    this.liftCabin = cabin;
+    liftGroup.add(cabin);
+
+    this.hallGroup.add(liftGroup);
 
     // Angled 3-Segment Coach Console Desk & 3 Laptops on South Mezzanine (centered overlooking Videotron)
     const consoleDesk = createCoachConsole();
     consoleDesk.position.set(-2.2, MEZZ_Y, 9.9);
     this.hallGroup.add(consoleDesk);
+
+    // Secondary Side Workstation Desk on Left Mezzanine Wing (facing central courtyard)
+    const sideDesk = createCoachConsole();
+    sideDesk.scale.set(0.84, 0.94, 0.84);
+    sideDesk.rotation.y = -Math.PI / 2;
+    sideDesk.position.set(-12.75, MEZZ_Y, 1.4);
+    this.hallGroup.add(sideDesk);
 
     // ─── SLIM CURVED CONCAVE VIDEOTRON (Rear Wall facing Mezzanine U) ───
     const screenRadius = 24;
@@ -1605,6 +2154,42 @@ export class VaforSceneManager {
           (ch.material as THREE.MeshBasicMaterial).opacity = pulse;
         }
       });
+    }
+
+    // Animate panoramic L1 <-> L2 lift cabin, sliding doors & hoisting cable
+    if (this.liftCabin && this.liftDoorLeft && this.liftDoorRight && this.liftCable) {
+      const cycle = this.clockElapsed % 12.0;
+      let travelT = 0;
+      let doorOpen = 0;
+      if (cycle < 2.2) {
+        travelT = 0;
+        doorOpen = Math.sin((cycle / 2.2) * Math.PI);
+      } else if (cycle < 6.0) {
+        const u = (cycle - 2.2) / 3.8;
+        travelT = 0.5 - 0.5 * Math.cos(u * Math.PI);
+      } else if (cycle < 8.2) {
+        travelT = 1;
+        doorOpen = Math.sin(((cycle - 6.0) / 2.2) * Math.PI);
+      } else {
+        const u = (cycle - 8.2) / 3.8;
+        travelT = 0.5 + 0.5 * Math.cos(u * Math.PI);
+      }
+      const cabY = travelT * (MEZZ_Y - 0.14);
+      this.liftCabin.position.y = cabY;
+
+      const halfDoorBase = 0.455;
+      const openFactor = Math.max(0, doorOpen) * 0.72;
+      const doorScale = 1 - openFactor;
+      this.liftDoorLeft.scale.x = doorScale;
+      this.liftDoorRight.scale.x = doorScale;
+      this.liftDoorLeft.position.x = -halfDoorBase - openFactor * halfDoorBase;
+      this.liftDoorRight.position.x = halfDoorBase + openFactor * halfDoorBase;
+
+      const cableTop = this.liftShaftTopY - 0.05;
+      const cableBot = cabY + this.liftCabinH;
+      const cableLen = Math.max(0.15, cableTop - cableBot);
+      this.liftCable.scale.set(1, cableLen, 1);
+      this.liftCable.position.y = cableBot + cableLen / 2;
     }
 
     this.controls.update();

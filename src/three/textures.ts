@@ -18,8 +18,8 @@ export function createFieldCanvasTexture(
   const ctx = canvas.getContext('2d')!;
 
   const isDay = lighting === 'siang';
-  // Outer hall floor apron
-  ctx.fillStyle = isDay ? '#cbd5e1' : '#1e293b';
+  // Outer hall floor apron (warm sunlit concrete matching courtyard reference)
+  ctx.fillStyle = isDay ? '#dfddd8' : '#1e293b';
   ctx.fillRect(0, 0, cw, ch);
 
   // Subtle sport-court micro texture
@@ -82,9 +82,9 @@ export function createFieldCanvasTexture(
   ctx.font = '700 26px "Barlow Condensed", sans-serif';
   ctx.fillText('ZONA AMAN JURI & MIMBAR PEMBINA', cw / 2, jzTL.y + (field.judgeBuffer * scaleY) / 2 + 8);
 
-  // Main Training Field Surface
+  // Main Training Field Surface (crisp sunlit courtyard turf)
   const fTL = toCanvas(-field.width / 2, field.height / 2);
-  ctx.fillStyle = isDay ? '#1e3a2f' : '#0f2922';
+  ctx.fillStyle = isDay ? '#2e5e3e' : '#0f2922';
   ctx.fillRect(fTL.x, fTL.y, field.width * scaleX, field.height * scaleY);
 
   // Alternating mowing / court lanes for crisp spatial depth
@@ -92,7 +92,7 @@ export function createFieldCanvasTexture(
   const laneW = (field.width * scaleX) / laneCount;
   for (let i = 0; i < laneCount; i++) {
     if (i % 2 === 1) {
-      ctx.fillStyle = isDay ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.025)';
+      ctx.fillStyle = isDay ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.025)';
       ctx.fillRect(fTL.x + i * laneW, fTL.y, laneW, field.height * scaleY);
     }
   }
@@ -169,11 +169,20 @@ export function createWallConcreteTexture(isDay: boolean, maxAniso: number): THR
   c.width = 512;
   c.height = 512;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = isDay ? '#e2e8f0' : '#1e293b';
+  ctx.fillStyle = isDay ? '#e4e1db' : '#1e293b';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Architectural modular wall panel seams
-  ctx.strokeStyle = isDay ? 'rgba(100,116,139,0.22)' : 'rgba(15,23,42,0.55)';
+  // Subtle architectural concrete micro-grain
+  for (let i = 0; i < 2200; i++) {
+    const rx = Math.abs((Math.sin(i * 19.31) * 43758.5453) % 1) * 512;
+    const ry = Math.abs((Math.sin(i * 73.17) * 24634.6345) % 1) * 512;
+    const shade = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(82,82,91,0.045)';
+    ctx.fillStyle = isDay ? shade : 'rgba(255,255,255,0.02)';
+    ctx.fillRect(rx, ry, 4, 4);
+  }
+
+  // Architectural modular precast wall panel seams
+  ctx.strokeStyle = isDay ? 'rgba(113,113,122,0.28)' : 'rgba(15,23,42,0.55)';
   ctx.lineWidth = 2;
   for (let x = 0; x <= 512; x += 128) {
     ctx.beginPath();
@@ -187,13 +196,15 @@ export function createWallConcreteTexture(isDay: boolean, maxAniso: number): THR
     ctx.lineTo(512, y);
     ctx.stroke();
   }
-  // Subtle panel tie holes
-  ctx.fillStyle = isDay ? 'rgba(71,85,105,0.2)' : 'rgba(148,163,184,0.12)';
-  for (let x = 16; x < 512; x += 128) {
-    for (let y = 16; y < 512; y += 128) {
+  // Precast form-tie pin dots
+  ctx.fillStyle = isDay ? 'rgba(82,82,91,0.32)' : 'rgba(148,163,184,0.16)';
+  for (let x = 18; x < 512; x += 128) {
+    for (let y = 18; y < 512; y += 128) {
       ctx.beginPath();
       ctx.arc(x, y, 2.5, 0, Math.PI * 2);
-      ctx.arc(x + 96, y, 2.5, 0, Math.PI * 2);
+      ctx.arc(x + 92, y, 2.5, 0, Math.PI * 2);
+      ctx.arc(x, y + 92, 2.5, 0, Math.PI * 2);
+      ctx.arc(x + 92, y + 92, 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -202,7 +213,113 @@ export function createWallConcreteTexture(isDay: boolean, maxAniso: number): THR
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+export function createOakWoodTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#c8aa82';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const plankH = 32;
+  for (let row = 0; row < 512 / plankH; row++) {
+    const y = row * plankH;
+    const toneShift = ((row * 37) % 19) - 9;
+    const r = Math.min(255, Math.max(0, 201 + toneShift));
+    const g = Math.min(255, Math.max(0, 171 + toneShift));
+    const b = Math.min(255, Math.max(0, 130 + Math.round(toneShift * 0.7)));
+    ctx.fillStyle = `rgb(${r},${g},${b})`;
+    ctx.fillRect(0, y, 512, plankH - 1);
+
+    // Subtle horizontal wood grain streaks
+    ctx.fillStyle = 'rgba(120, 82, 42, 0.08)';
+    for (let s = 0; s < 8; s++) {
+      const sy = y + 3 + ((s * 7 + row * 3) % (plankH - 5));
+      ctx.fillRect(0, sy, 512, 1.5);
+    }
+
+    // Staggered plank end joint
+    const jointX = ((row * 163) % 448) + 32;
+    ctx.fillStyle = 'rgba(92, 62, 34, 0.25)';
+    ctx.fillRect(jointX, y, 2, plankH);
+
+    // Horizontal plank seam
+    ctx.fillStyle = 'rgba(92, 62, 34, 0.24)';
+    ctx.fillRect(0, y + plankH - 1, 512, 1);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(4, 2);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+export function createStandingSeamRoofTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 512;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#474f59';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle brushed metal panel variation
+  const seamStep = 32;
+  for (let x = 0; x < 512; x += seamStep) {
+    const shade = ((x / seamStep) % 3) * 4;
+    ctx.fillStyle = `rgb(${68 + shade}, ${76 + shade}, ${86 + shade})`;
+    ctx.fillRect(x, 0, seamStep - 4, 512);
+
+    // Raised standing seam highlight + shadow
+    ctx.fillStyle = '#6b7480';
+    ctx.fillRect(x + seamStep - 4, 0, 2, 512);
+    ctx.fillStyle = '#252b33';
+    ctx.fillRect(x + seamStep - 2, 0, 2, 512);
+  }
+
+  // Subtle cross overlap lap line
+  ctx.fillStyle = 'rgba(20, 24, 30, 0.35)';
+  ctx.fillRect(0, 255, 512, 2);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.fillRect(0, 257, 512, 1);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+export function createTimberSoffitTexture(maxAniso: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#b48758';
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let y = 0; y < 256; y += 16) {
+    const d = ((y / 16) % 3) * 6;
+    ctx.fillStyle = `rgb(${176 + d}, ${131 + d}, ${84 + Math.round(d * 0.7)})`;
+    ctx.fillRect(0, y, 256, 14);
+    ctx.fillStyle = 'rgba(72, 44, 20, 0.35)';
+    ctx.fillRect(0, y + 14, 256, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 2);
   tex.anisotropy = maxAniso;
   return tex;
 }

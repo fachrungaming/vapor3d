@@ -4,24 +4,17 @@ import {
   AlignCenterVertical,
   AlignLeft,
   AlignRight,
-  Box,
   ChevronDown,
   ChevronUp,
-  Compass,
   Copy,
-  Flag,
   FlipHorizontal,
   FlipVertical,
-  Grid,
   Maximize2,
-  MessageSquareText,
   Mic,
   MicOff,
   Minimize2,
   Minus,
   Moon,
-  Move,
-  Palette,
   Pause,
   Play,
   Plus,
@@ -30,17 +23,27 @@ import {
   RotateCcw,
   RotateCw,
   Search,
-  Settings,
   Shuffle,
   SkipBack,
   SkipForward,
-  Sliders,
   Sun,
   Trash2,
   Undo2,
-  Users,
   X,
 } from 'lucide-react';
+import {
+  CommentFooterIcon,
+  DancersFooterIcon,
+  DancerSettingsFooterIcon,
+  FormationsFooterIcon,
+  NavigationFooterIcon,
+  PositionsFooterIcon,
+  PropsFooterIcon,
+  SettingsFooterIcon,
+  StageSettingsFooterIcon,
+  View3DFooterIcon,
+  type FooterIconProps,
+} from './FooterIcons';
 import {
   CREW_TEMPLATES,
   auditSetTransition,
@@ -67,17 +70,17 @@ interface ArrangeUsDockProps {
   onOpenExport: () => void;
 }
 
-const TOOLBAR_ITEMS: { key: ArrangeToolKey; label: string; icon: React.ComponentType<{ className?: string }>; beta?: boolean }[] = [
-  { key: 'dancers', label: 'Dancers', icon: Users },
-  { key: 'positions', label: 'Positions', icon: Move },
-  { key: 'actions', label: 'Formation actions', icon: Sliders },
-  { key: 'comment', label: 'Comment', icon: MessageSquareText },
-  { key: 'view3d', label: '3D view', icon: Box },
-  { key: 'props', label: 'Props', icon: Flag, beta: true },
-  { key: 'navigation', label: 'Navigation', icon: Compass },
-  { key: 'settings', label: 'Settings', icon: Settings },
-  { key: 'markerStyle', label: 'Dancers settings', icon: Palette },
-  { key: 'stageSettings', label: 'Stage settings', icon: Grid },
+const TOOLBAR_ITEMS: { key: ArrangeToolKey; label: string; icon: React.ComponentType<FooterIconProps>; beta?: boolean }[] = [
+  { key: 'dancers', label: 'Dancers', icon: DancersFooterIcon },
+  { key: 'positions', label: 'Positions', icon: PositionsFooterIcon },
+  { key: 'actions', label: 'Formation actions', icon: FormationsFooterIcon },
+  { key: 'comment', label: 'Comment', icon: CommentFooterIcon },
+  { key: 'view3d', label: '3D view', icon: View3DFooterIcon },
+  { key: 'props', label: 'Props', icon: PropsFooterIcon, beta: true },
+  { key: 'navigation', label: 'Navigation', icon: NavigationFooterIcon },
+  { key: 'settings', label: 'Settings', icon: SettingsFooterIcon },
+  { key: 'markerStyle', label: 'Dancers settings', icon: DancerSettingsFooterIcon },
+  { key: 'stageSettings', label: 'Stage settings', icon: StageSettingsFooterIcon },
 ];
 
 const PRESET_LAYOUTS: { id: PresetFormationType; label: string }[] = [
@@ -1223,8 +1226,8 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
           </div>
         </div>
 
-        {/* 10-Control Bottom Toolbar (Exact PRD Labels) */}
-        <div className="grid grid-cols-5 sm:grid-cols-10 divide-x divide-white/5">
+        {/* 10-Control Bottom Toolbar (Custom Duotone Reference Icons) */}
+        <div className="grid grid-cols-5 sm:grid-cols-10 bg-[#232428]/95">
           {TOOLBAR_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = activeTool === item.key;
@@ -1233,14 +1236,17 @@ export const ArrangeUsDock: React.FC<ArrangeUsDockProps> = ({
                 key={item.key}
                 type="button"
                 onClick={() => toggleTool(item.key)}
-                className={`relative flex flex-col items-center justify-center gap-1 py-2 px-1 text-[10px] font-medium cursor-pointer transition-colors ${
-                  active ? 'bg-white/10 text-[#FF2E63]' : 'text-neutral-300 hover:bg-white/5 hover:text-white'
+                className={`group relative flex flex-col items-center justify-center gap-1 py-2.5 px-1 text-[10.5px] font-medium cursor-pointer transition-colors ${
+                  active ? 'bg-white/10 text-white' : 'text-neutral-300/90 hover:bg-white/5 hover:text-white'
                 }`}
               >
-                <div className="relative flex items-center justify-center">
-                  <Icon className="w-4 h-4 shrink-0" />
+                <div className="relative flex items-center justify-center h-7">
+                  <Icon
+                    active={active}
+                    className="w-7 h-7 shrink-0 transition-transform duration-150 group-hover:scale-105"
+                  />
                   {item.beta && (
-                    <span className="absolute -top-1.5 -right-5 px-1 py-0 text-[8px] font-bold uppercase leading-tight rounded bg-[#FF2E63]/20 text-[#FF2E63] border border-[#FF2E63]/40">
+                    <span className="absolute -top-1 -right-5 px-1.5 py-[1px] text-[7.5px] font-bold uppercase tracking-wide leading-none rounded-full bg-[#361B24] text-[#FF85A1] border border-[#FF5A7E]">
                       Beta
                     </span>
                   )}
